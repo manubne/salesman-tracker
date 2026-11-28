@@ -396,6 +396,7 @@
       <button data-v="salesreports" data-roles="admin,head" onclick="show('salesreports')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Sales email reports</span></button>
       <button data-v="oem" data-roles="admin,head,head" onclick="show('oem')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l6 4V8l6 4V4h6v17z"/></svg><span>OEM access</span></button>
       <button data-v="chat" onclick="show('chat')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span>Chat</span><span class="badge" id="chatBadge" style="display:none"></span></button>
+      <button data-v="assistant" onclick="show('assistant')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Assistant</span></button>
       <button data-v="settings" data-roles="admin,head,head" onclick="show('settings')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span>Settings</span></button>
       <button onclick="logout()" style="margin-top:14px"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Log out</span></button>
     </nav>
@@ -623,6 +624,16 @@
     </div>
 
     <!-- ================= CHAT ================= -->
+    <div id="assistant" class="view">
+      <div class="panel" style="max-width:860px"><h2>BNEOne Assistant <span class="sub">ask how to do anything in BNEOne, check your own work, set reminders</span></h2>
+        <div id="asList" style="height:52vh;overflow-y:auto;background:#EFEAE2;border-radius:12px;padding:12px"></div>
+        <div class="toolbar" style="margin-top:10px"><input class="inp" id="asText" style="flex:1" placeholder="Ask the assistant…" onkeydown="if(event.key==='Enter')asSend()"><button class="btn" id="asGo" onclick="asSend()">Send</button><button class="btn sec" onclick="asClear()">Clear chat</button></div>
+        <div id="asHints" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"></div></div>
+      <div class="panel" id="asLogBox" style="display:none"><h2>What the team asked <span class="sub">use the questions it could not answer to improve the guide</span></h2>
+        <div class="toolbar"><select class="inp" id="asLogF" onchange="asLog()"><option value="">All questions</option><option value="un">Only the ones it could not answer</option></select><span style="flex:1"></span>
+          <button class="btn sec" onclick="asGuide()">Edit the guide it answers from</button><button class="btn sec" onclick="asLog()">Refresh</button></div>
+        <div id="asLogTbl" style="overflow-x:auto"></div></div>
+    </div>
     <div id="chat" class="view">
       <div class="chatwrap">
         <div class="chatside">
@@ -1820,6 +1831,7 @@ function show(v) {
   if (v === 'pipeline') loadPipeline();
   if (v === 'team') { loadUsers().then(renderSvcAccess); loadInvites(); }
   if (v === 'chat') { loadChat(); }
+  if (v === 'assistant') loadAssistant();
   if (v === 'followups') loadFollowUps();
   if (v === 'reports') loadReports();
   if (v === 'analytics') initAnalytics();
@@ -2270,6 +2282,66 @@ async function vrfSendQuoteGo() {
   try { if (files.length) await vrfUploadFiles(VRF_CUR, files, 'quote'); await vrfRpc('vrf_move', { p_id: VRF_CUR, p_to: 'quote_sent', p: { value: val } }); qtToast('Quote sent to sales'); await loadVrf(); vrfOpen(VRF_CUR); }
   catch (e) { document.getElementById('vqMsg').innerHTML = `<div class="err">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = 'Send to sales'; }
 }
+// ---------- assistant: questions are saved, the answer is written by the server a few seconds later ----------
+const AS = { rows: [], timer: null, waiting: false, n: 0 };
+function asHtml(t) {
+  return esc(t).replace(/(https?:\/\/[^\s)]+?)([.,;]?)(\s|$)/g, (m, u, tail, sp) => `<a href="${u}" target="_blank" rel="noopener">${u.includes('google.com/maps') ? 'Navigate ➜' : u}</a>${tail}${sp}`)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+}
+function asRender() {
+  const box = document.getElementById('asList');
+  box.innerHTML = (AS.rows.length ? AS.rows.map(m => `<div style="display:flex;justify-content:${m.role === 'user' ? 'flex-end' : 'flex-start'};margin:4px 0"><div style="max-width:78%;background:${m.role === 'user' ? '#D9FDD3' : '#fff'};border-radius:10px;padding:8px 11px;font-size:14px;line-height:1.4;white-space:pre-wrap">${m.role === 'user' ? esc(m.content) : asHtml(m.content)}<div class="muted" style="font-size:11px;text-align:right">${fmtDT(m.created_at)}</div></div></div>`).join('')
+    : '<div class="muted" style="text-align:center;margin-top:60px">Ask how to do something in BNEOne, what is pending on you, or tell it to remind you.</div>')
+    + (AS.waiting ? '<div style="margin:4px 0"><span style="background:#fff;border-radius:10px;padding:8px 11px;font-size:13px" class="muted">Checking…</span></div>' : '');
+  box.scrollTop = box.scrollHeight;
+  document.getElementById('asGo').disabled = AS.waiting;
+}
+async function asLoad() {
+  const { data } = await db.from('assistant_msgs').select('*').eq('user_id', ME.id).order('id', { ascending: false }).limit(80);
+  AS.rows = (data || []).filter(m => !(m.meta || {}).hidden).reverse();
+  const last = AS.rows[AS.rows.length - 1];
+  AS.waiting = !!last && last.role === 'user' && last.status === 'pending';
+  if (!AS.waiting && AS.timer) { clearInterval(AS.timer); AS.timer = null; }
+  asRender();
+}
+function asPoll() { if (AS.timer) clearInterval(AS.timer); AS.n = 0; AS.timer = setInterval(() => { if (++AS.n > 60) { clearInterval(AS.timer); AS.timer = null; AS.waiting = false; asRender(); return; } asLoad(); }, 1500); }
+async function loadAssistant() {
+  document.getElementById('asHints').innerHTML = ['What is pending on me?', 'What are my follow-ups today?', 'How do I create a deal and request a quote?', 'Why can I not request a quote?'].map(h => `<button class="btn sec" style="font-size:12.5px;padding:4px 10px" onclick="asSend(this.textContent)">${h}</button>`).join('');
+  await asLoad(); if (AS.waiting) asPoll();
+  document.getElementById('asLogBox').style.display = isOwner() ? '' : 'none'; if (isOwner()) asLog();
+}
+async function asSend(preset) {
+  const inp = document.getElementById('asText'), t = (preset || inp.value).trim(); if (!t || AS.waiting) return;
+  inp.value = ''; AS.rows.push({ role: 'user', content: t, status: 'pending', created_at: new Date().toISOString() }); AS.waiting = true; asRender();
+  const { error } = await db.rpc('assistant_ask', { p_text: t, p_lat: null, p_lng: null });
+  if (error) { AS.rows.pop(); AS.waiting = false; asRender(); inp.value = t; qtToast(error.message, true); return; }
+  asPoll();
+}
+async function asClear() { if (!confirm('Clear your assistant chat?')) return; await db.rpc('assistant_clear'); asLoad(); }
+async function asLog() {
+  const un = document.getElementById('asLogF').value === 'un';
+  let q = db.from('assistant_msgs').select('*').eq('role', 'user').order('id', { ascending: false }).limit(300);
+  if (un) q = q.eq('meta->>unanswered', 'true');
+  const { data, error } = await q;
+  const rows = (data || []).filter(m => (m.meta || {}).auto !== 'morning');
+  document.getElementById('asLogTbl').innerHTML = error ? `<div class="empty">${esc(error.message)}</div>` : rows.length ? tbl(['When', 'Who', 'Question', 'Looked up', 'Result'],
+    rows.map(m => [fmtDT(m.created_at), esc(uname(m.user_id)), `<div style="max-width:520px">${esc(m.content)}</div>`, esc(((m.meta || {}).tools || []).filter(x => x !== 'not_answered').join(', ') || '—'),
+      m.status === 'error' ? '<span class="vrf-chip vrf-r" style="margin:0">Failed</span>' : (m.meta || {}).unanswered ? '<span class="vrf-chip vrf-a" style="margin:0">Could not answer</span>' : m.status === 'pending' ? 'Answering…' : '<span class="vrf-chip vrf-g" style="margin:0">Answered</span>']))
+    : '<div class="empty">No questions yet.</div>';
+}
+function asGuide() {
+  const g = (S('assistant_guide', {}).text || '');
+  svcModal(`<h3 style="margin-top:0">The guide the assistant answers from</h3><p class="hint">Plain text. Write the exact tab and button names. Changes apply to the next question.</p>
+    <textarea id="asGuideT" class="inp" rows="22" style="width:100%;font-family:inherit;font-size:13px">${esc(g)}</textarea>
+    <div style="text-align:right;margin-top:10px"><button class="btn sec" onclick="closeModal('svcBg')">Cancel</button> <button class="btn" onclick="asGuideSave()">Save guide</button></div>`, true);
+}
+async function asGuideSave() {
+  const t = document.getElementById('asGuideT').value.trim(); if (t.length < 200) return qtToast('The guide looks too short to save', true);
+  const { error } = await db.from('app_settings').upsert({ key: 'assistant_guide', value: { text: t } });
+  if (error) return qtToast(error.message, true);
+  SETTINGS.assistant_guide = { text: t }; closeModal('svcBg'); qtToast('Guide saved');
+}
+
 // ---------- activity log: every create / change / delete, with who and when ----------
 const AL = { rows: [], page: 0, size: 200 };
 const AL_ENT = { leads: 'Lead', orders: 'Deal', customers: 'Customer', visits: 'Visit', follow_ups: 'Follow-up', requirements: 'Requirement', quote_requests: 'Quote request', quotations: 'Quotation',
