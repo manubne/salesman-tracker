@@ -50,7 +50,13 @@
     main { padding:16px; }
   }
   /* ---- KPI tiles ---- */
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-bottom:22px; }
+  .secl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:4px 2px 8px; }
+  .chbox { position:relative; height:240px; }
+  h3.ch { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 8px; }
+  td.zc { color:#c3cad5; }
+  td { font-variant-numeric: tabular-nums; }
+  .card .lbl { line-height:1.3; }
+  .cards, .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-bottom:22px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; box-shadow:0 1px 2px rgba(16,24,40,.04);
           display:flex; align-items:center; gap:14px; }
   .card .ico { width:44px; height:44px; border-radius:13px; display:grid; place-items:center; flex:none; font-size:20px; }
@@ -705,14 +711,14 @@
       <div class="cards" id="repCards"></div>
       <div class="panel"><h2>Insights</h2>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px">
-          <div><h3 class="ch">Target vs Achieved (this month)</h3><canvas id="chTarget" height="200"></canvas></div>
-          <div><h3 class="ch">Achievement %</h3><canvas id="chPct" height="200"></canvas></div>
-          <div><h3 class="ch">Leads by status</h3><canvas id="chLeads" height="200"></canvas></div>
-          <div><h3 class="ch">Leads by source</h3><canvas id="chSource" height="200"></canvas></div>
-          <div><h3 class="ch">Deals by stage</h3><canvas id="chFunnel" height="200"></canvas></div>
-          <div><h3 class="ch">Win / Loss</h3><canvas id="chWin" height="200"></canvas></div>
-          <div><h3 class="ch">Revenue won (last 6 months)</h3><canvas id="chRev" height="200"></canvas></div>
-          <div><h3 class="ch">Deals by category</h3><canvas id="chCat" height="200"></canvas></div>
+          <div><h3 class="ch">Target vs Achieved (this month)</h3><div class="chbox"><canvas id="chTarget"></canvas></div></div>
+          <div><h3 class="ch">Achievement %</h3><div class="chbox"><canvas id="chPct"></canvas></div></div>
+          <div><h3 class="ch">Leads by status</h3><div class="chbox"><canvas id="chLeads"></canvas></div></div>
+          <div><h3 class="ch">Leads by source</h3><div class="chbox"><canvas id="chSource"></canvas></div></div>
+          <div><h3 class="ch">Deals by stage</h3><div class="chbox"><canvas id="chFunnel"></canvas></div></div>
+          <div><h3 class="ch">Win / Loss</h3><div class="chbox"><canvas id="chWin"></canvas></div></div>
+          <div><h3 class="ch">Revenue won (last 6 months)</h3><div class="chbox"><canvas id="chRev"></canvas></div></div>
+          <div><h3 class="ch">Deals by category</h3><div class="chbox"><canvas id="chCat"></canvas></div></div>
         </div>
       </div>
       <div class="panel"><h2>Per-salesperson performance</h2><div id="perRepTbl"></div></div>
@@ -931,12 +937,14 @@
         <label class="muted" style="font-size:13px">To <input type="date" id="srTo" onchange="srCustom()"></label>
         <select id="srGroup" onchange="loadSvcReports()"><option value="day">Day by day</option><option value="week">Week by week</option><option value="month">Month by month</option></select>
         <button class="btn" onclick="srExport()">Download Excel</button></div></div>
+      <div class="secl">Service calls</div>
       <div class="kpis" id="svcAnKpis"></div>
+      <div class="secl">Money</div>
       <div class="kpis" id="svcAnMoney"></div>
       <div class="panel"><h2>Trend <span class="sub">raised, completed and collected per <span id="srGrpLbl">day</span></span></h2><div style="height:260px"><canvas id="srChart"></canvas></div></div>
       <div class="panel"><h2>Period by period</h2><div id="srTbl" style="overflow-x:auto"></div></div>
       <div class="panel"><h2>Warranty vs AMC vs paid <span class="sub">tickets raised in the period, and money against them</span></h2><div id="srCov"></div></div>
-      <div class="panel"><h2>Performance</h2></div>
+      <div class="secl">Performance</div>
       <div class="kpis" id="svcRepKpis"></div>
       <div class="panel"><h2>Technician scorecard <span class="sub">who finished how many jobs and how fast</span></h2><div id="svcRepTbl"></div></div>
       <div class="panel"><div id="svcRepMore"></div></div>
@@ -1666,14 +1674,15 @@ const canRunDeals = () => isManager() || isOfficeRole();   // create deals, set 
 function chip(s, label) { return `<span class="chip ${esc(s)}">${esc(label || STATUS_LABEL[s] || String(s||'').replace(/_/g,' '))}</span>`; }
 function flagsHtml(fl) { return (fl||[]).map(f => `<span class="flag ${f==='location_saved'?'info':''}">${esc(FLAG_LABEL[f]||f)}</span>`).join('') || '<span class="muted">—</span>'; }
 function realFlags(fl) { return (fl||[]).filter(f => f !== 'location_saved'); }
+const _zeroCell = c => c === 0 || (typeof c === 'string' && /^(0|—|-|Rs\. ?0|₹ ?0|0h 0m|0 min|0%|0 \/ 0 \/ 0)$/.test(c.trim()));
 function tbl(headers, rows, rowAttrs) {
   if (!rows.length) return '<div class="empty">Nothing here yet.</div>';
   return '<div style="overflow-x:auto"><table><thead><tr>' + headers.map(h=>`<th>${h}</th>`).join('') +
-    '</tr></thead><tbody>' + rows.map((r,i)=>'<tr' + (rowAttrs ? ' ' + rowAttrs(i) : '') + '>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('') +
+    '</tr></thead><tbody>' + rows.map((r,i)=>'<tr' + (rowAttrs ? ' ' + rowAttrs(i) : '') + '>'+r.map(c=>`<td${_zeroCell(c) ? ' class="zc"' : ''}>${c}</td>`).join('')+'</tr>').join('') +
     '</tbody></table></div>';
 }
 function kpiShort(n) {
-  const s = String(n); if (!/^₹[\d,]+$/.test(s) || s.length <= 9) return s;
+  let s = String(n).trim(); if (/^Rs\.? ?[\d,]+$/.test(s)) s = '₹' + s.replace(/^Rs\.? ?/, ''); if (!/^₹[\d,]+$/.test(s) || s.length <= 9) return s;
   const v = Number(s.replace(/[₹,]/g, '')), f = x => (Math.round(x * 100) / 100).toString();
   return v >= 1e7 ? '₹' + f(v / 1e7) + ' Cr' : v >= 1e5 ? '₹' + f(v / 1e5) + ' L' : s;
 }
@@ -5221,8 +5230,8 @@ async function saveTarget(userId) {
 }
 let _charts = {};
 function mkChart(id, cfg) { if (typeof Chart === 'undefined') return; if (_charts[id]) _charts[id].destroy(); const el = document.getElementById(id); if (!el) return; _charts[id] = new Chart(el, cfg); }
-const _barOpt = () => ({ responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } });
-const _pieOpt = () => ({ responsive: true, plugins: { legend: { position: 'bottom' } } });
+const _barOpt = () => ({ responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }, scales: { y: { beginAtZero: true, grid: { color: '#eef1f6' } }, x: { grid: { display: false }, ticks: { font: { size: 11 } } } } });
+const _pieOpt = () => ({ responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } } });
 const _pal = n => { const c = ['#22779A','#0D9488','#16A34A','#D97706','#DC2626','#7C3AED','#5B8DEF','#64748B']; return Array.from({length:n}, (_,i)=>c[i%c.length]); };
 function renderCharts() {
   if (typeof Chart === 'undefined') return;
