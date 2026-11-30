@@ -6245,7 +6245,7 @@ function renderSvcTickets() {
   const f = _svc.filter;
   document.querySelectorAll('#svcSeg button').forEach(b => b.classList.toggle('active', b.dataset.f === f));
   const rows = T.filter(t => (f === 'open' ? svcOpen(t) : f === 'unassigned' ? un.includes(t) : f === 'overdue' ? svcOverdue(t) : f === 'waiting' ? ['waiting_customer', 'waiting_parts'].includes(t.status) : f === 'done' ? !svcOpen(t) : true)
-    && (!cat || t.category === cat) && (!BRANCH || t.branch_id === BRANCH)
+    && (!cat || t.category === cat) && (!BRANCH || !t.branch_id || t.branch_id === BRANCH)
     && (!q || `${t.ticket_no} ${t.subject} ${t.contact_name || ''} ${t.contact_mobile || ''} ${t.city || ''} ${t.machine?.model || ''} ${t.machine?.serial_no || ''}`.toLowerCase().includes(q)));
   document.getElementById('svcTicketTbl').innerHTML = tbl(['Ticket', 'Customer', 'Problem', 'Type', 'Cover', 'Technician', 'Status', 'Deadline', 'Created'],
     rows.map(t => { const aj = svcActiveJobs(t), lj = (t.service_jobs || []).slice(-1)[0];
@@ -6453,7 +6453,7 @@ async function loadSvcMachines() {
 function renderSvcMachines() {
   const q = (document.getElementById('svcMQ')?.value || '').toLowerCase(), f = document.getElementById('svcMF')?.value || '', today = todayStr(), soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   const st = m => m.status === 'pending_install' ? 'pending' : (m.warranty_until && m.warranty_until >= today ? 'warranty' : (_svc.amcByMachine[m.id] ? 'amc' : 'out'));
-  const rows = _svc.machines.filter(m => (!q || `${m.model} ${m.serial_no} ${m.site_name} ${m.customers?.name} ${m.customers?.company} ${m.city}`.toLowerCase().includes(q)) && (!BRANCH || m.branch_id === BRANCH)
+  const rows = _svc.machines.filter(m => (!q || `${m.model} ${m.serial_no} ${m.site_name} ${m.customers?.name} ${m.customers?.company} ${m.city}`.toLowerCase().includes(q)) && (!BRANCH || !m.branch_id || m.branch_id === BRANCH)
     && (!f || (f === 'expiring' ? m.warranty_until >= today && m.warranty_until <= soon : st(m) === f)));
   document.getElementById('svcMachineTbl').innerHTML = tbl(['Machine', 'Serial no.', 'Customer / site', 'Installed', 'Warranty', 'AMC', ''],
     rows.map(m => [`<b>${esc(m.model || 'Machine')}</b>`, esc(m.serial_no || '—'), `${esc(m.customers?.company || m.customers?.name || m.site_name || '—')}<div class="muted" style="font-size:11.5px">${esc(m.city || '')}</div>`, svcDate(m.install_date),
@@ -6493,7 +6493,7 @@ async function loadSvcAmc() {
     kpi(inr(act.reduce((s, a) => s + Math.max(0, Number(a.amount || 0) - Number(a.paid_amount || 0)), 0)), 'Yet to collect', 'red', '!', '') +
     kpi(_svc.amc.reduce((s, a) => s + (a.amc_visits || []).filter(v => v.status === 'scheduled' && v.due_date <= in30).length, 0), 'Visits due in 30 days', 'purple', '🛠', '');
   const f = document.getElementById('svcAF')?.value || 'active';
-  const rows = _svc.amc.filter(a => (f === 'all' || (f === 'expiring' ? a.status === 'active' && a.end_date <= in30 : a.status === f)) && (!BRANCH || a.branch_id === BRANCH));
+  const rows = _svc.amc.filter(a => (f === 'all' || (f === 'expiring' ? a.status === 'active' && a.end_date <= in30 : a.status === f)) && (!BRANCH || !a.branch_id || a.branch_id === BRANCH));
   document.getElementById('svcAmcTbl').innerHTML = tbl(['Contract', 'Customer', 'Plan', 'Period', 'Machines', 'Visits', 'Amount', 'Status', ''],
     rows.map(a => { const v = a.amc_visits || [], done = v.filter(x => x.status === 'done').length, left = Math.ceil((new Date(a.end_date) - new Date(today)) / 864e5);
       const next = v.filter(x => x.status === 'scheduled').sort((x, y) => x.due_date.localeCompare(y.due_date))[0];
