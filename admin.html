@@ -56,6 +56,11 @@
   .ds-job:hover { background:#f6fafc; } .ds-job:last-child { border-bottom:0; }
   .ds-time b { display:block; font-size:15px; } .ds-time span { font-size:11.5px; color:var(--muted); }
   .ds-body > div { margin-bottom:3px; } .ds-st { text-align:right; }
+  .actstrip { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#fff; border:1px solid var(--border); border-radius:14px; padding:10px 12px; margin-bottom:14px; }
+  .as-t { font-size:13px; margin-right:6px; }
+  .as-i { display:inline-flex; align-items:center; gap:6px; border:1px solid #e5e9f0; background:#f8fafc; border-radius:999px; padding:6px 12px; font-size:13px; color:var(--muted); cursor:pointer; }
+  .as-i b { color:var(--text); font-size:14px; } .as-i.on { background:#fff4ec; border-color:#fcd9bd; color:#9a3412; } .as-i.on b { color:#c2410c; } .as-i:hover { filter:brightness(.97); }
+  tr.totrow td { background:#f3f7fa; border-top:2px solid #d9e2ea; }
   .secl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:4px 2px 8px; }
   .chbox { position:relative; height:240px; }
   h3.ch { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 8px; }
@@ -436,6 +441,7 @@
   <main>
     <!-- ================= OVERVIEW ================= -->
     <div id="overview" class="view">
+      <div id="actStrip"></div>
       <div class="cards" id="statCards"></div>
       <div class="panel"><h2>Today's field activity <span class="sub">real check-ins per salesperson</span></h2><div id="todayByUser"></div></div>
       <div class="grid2">
@@ -547,10 +553,7 @@
           <input id="pSearch" placeholder="Search deal, customer, PO…" oninput="renderPipeline()" style="min-width:220px">
           <select id="pRep" onchange="renderPipeline()"></select>
           <select id="pCatF" onchange="renderPipeline()"></select>
-          <select id="pPeriod" onchange="renderPipeline()">
-            <option value="month">Won/lost: this month</option><option value="quarter">This quarter</option>
-            <option value="year">This year</option><option value="all">All time</option>
-          </select>
+          <span class="muted" style="font-size:12.5px">Won / lost in</span><span id="pDP"></span>
           <span style="flex:1"></span>
           <div class="seg" id="pMode">
             <button class="active" data-m="board" onclick="setPipeMode('board')">Board</button><button data-m="table" onclick="setPipeMode('table')">Table</button>
@@ -708,12 +711,15 @@
         <div class="muted" id="anLabel" style="font-size:13px"></div>
       </div>
       <div class="cards" id="anCards"></div>
-      <div class="panel"><h2>Day by day</h2><canvas id="chAnTrend" height="90"></canvas></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px">
+        <div class="panel"><h2>Activity day by day <span class="sub">visits and new leads</span></h2><div class="chbox"><canvas id="chAnTrend"></canvas></div></div>
+        <div class="panel"><h2>Money day by day <span class="sub">revenue won and payments collected</span></h2><div class="chbox"><canvas id="chAnMoney"></canvas></div></div></div>
       <div class="panel"><h2 id="anTblTitle">By salesperson</h2><div id="anRepTbl"></div></div>
       <div class="panel" id="anBranchPanel"><h2>By branch</h2><div id="anBranchTbl"></div></div>
     </div>
 
     <div id="reports" class="view">
+      <div class="panel" style="padding:12px 16px"><div class="toolbar" style="margin:0"><span class="muted" style="font-size:13px">Period</span><span id="repDP"></span><span class="muted" id="repLbl" style="font-size:12.5px">Leads by date created, deals by date created, won and lost by the date they closed. Targets are always this month.</span></div></div>
       <div class="cards" id="repCards"></div>
       <div class="panel"><h2>Insights</h2>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px">
@@ -1666,7 +1672,7 @@ const fmtT = s => s ? new Date(s).toLocaleTimeString('en-IN', {hour:'2-digit',mi
 const ago = s => { if (!s) return '—'; const m = Math.round((Date.now() - new Date(s)) / 60000);
   if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); if (h < 48) return h + ' h ago'; return Math.round(h / 24) + ' days ago'; };
 const rs = n => '₹' + Number(n||0).toLocaleString('en-IN');
-const _rupees = n => 'Rs. ' + Number(n||0).toLocaleString('en-IN');
+const _rupees = n => '₹' + Number(n||0).toLocaleString('en-IN');
 const uname = id => { const u = cache.users.find(u => u.id === id); return u ? (u.name || u.mobile) : '—'; };
 const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const daysAgoStr = n => { const d = new Date(Date.now() - n*864e5); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
@@ -3909,6 +3915,23 @@ async function deleteSelectedInvites() {
 async function setUser(id, patch) { const { error } = await db.from('users').update(patch).eq('id', id); if (error) alert(error.message); else loadUsers(); }
 
 // ---------- overview ----------
+async function renderActStrip() {
+  const box = document.getElementById('actStrip'); if (!box) return;
+  const navOn = v => { const b = document.querySelector(`nav button[data-v="${v}"]`); return b && b.style.display !== 'none'; };
+  const items = [];
+  items.push(['Approvals waiting', apprBadge(), "show('approvals')", '✅']);
+  items.push(['Untouched leads', (cache.leads || []).filter(isStale).length, "show('leads');setLeadFilter('stale')", '⚠']);
+  if (navOn('svcTickets')) { try { const { data: ot } = await db.from('service_tickets').select('id, status, sla_due_at, branch_id, service_jobs(status)').not('status', 'in', '(closed,cancelled,resolved)').limit(2000);
+    const O = (ot || []).filter(t => !BRANCH || !t.branch_id || t.branch_id === BRANCH), now = new Date();
+    items.push(['Service calls past deadline', O.filter(t => t.sla_due_at && new Date(t.sla_due_at) < now).length, "show('svcTickets');svcSetFilter('overdue')", '🛠']);
+    items.push(['Service calls not assigned', O.filter(t => !(t.service_jobs || []).some(j => !['cancelled', 'rejected', 'completed'].includes(j.status))).length, "show('svcTickets');svcSetFilter('unassigned')", '🙋']); } catch (_) {} }
+  if (navOn('vrf') && !VRF.length) { try { VRF = (await vrfRpc('vrf_list', {})) || []; } catch (_) {} }
+  if (navOn('vrf')) items.push(['VRF quote timers in red', VRF.filter(v => { const t = vrfTimer(v); return t && !t.done && t.lvl === 'r'; }).length, "show('vrf')", '⏱']);
+  items.push([`Deals stuck ${stuckDays()}+ days`, (cache.orders || []).filter(o => inBranch(ownerOf(o)) && OPEN_STAGES.includes(o.stage) && daysIn(o) >= stuckDays()).length, "show('pipeline')", '⏳']);
+  const total = items.reduce((a, x) => a + x[1], 0);
+  box.innerHTML = `<div class="actstrip"><div class="as-t">${total ? '<b>Needs action today</b>' : '<b>All clear</b> <span class="muted">nothing is waiting</span>'}</div>
+    ${items.map(([l, n, js, ic]) => `<button class="as-i ${n ? 'on' : ''}" onclick="${js}"><span>${ic}</span><b>${n}</b>${esc(l)}</button>`).join('')}</div>`;
+}
 async function loadOverview() {
   if (!isManager()) return;
   const start = new Date(); start.setHours(0,0,0,0);
@@ -3927,6 +3950,7 @@ async function loadOverview() {
     kpi((att || []).filter(a => inBranch(a.user_id)).length, 'On duty today', 'purple', '👤', "show('attendance')") +
     kpi(rsShort(pipeline), 'Open pipeline', 'orange', '₹', "show('pipeline')") +
     kpi(rsShort(wonM), 'Won this month', 'green', '✓', "show('pipeline')");
+  renderActStrip();
   document.getElementById('todayByUser').innerHTML = daySummaryTable(S2);
   const stale = cache.leads.filter(isStale).slice(0, 8);
   document.getElementById('staleHint').textContent = `new & untouched > ${staleHours()} h`;
@@ -4102,7 +4126,7 @@ async function loadProducts() {
   const { data } = await db.from('products').select('*, order_categories(name)').order('name');
   cache.products = data || [];
   document.getElementById('prodTbl').innerHTML = tbl(['Product','Model','Category','Unit price','Active'],
-    cache.products.map(p => [esc(p.name), esc(p.model)||'—', esc(p.order_categories?.name)||'—', 'Rs. ' + Number(p.unit_price||0).toLocaleString('en-IN'),
+    cache.products.map(p => [esc(p.name), esc(p.model)||'—', esc(p.order_categories?.name)||'—', '₹' + Number(p.unit_price||0).toLocaleString('en-IN'),
       p.active ? '✔' : `<a href="#" onclick="toggleProduct('${p.id}',true);return false">enable</a>`]));
 }
 async function addProduct() {
@@ -4163,15 +4187,32 @@ const stageChip = s => `<span class="chip" style="background:${STAGE_COLOR[s] ||
 const rsShort = n => { n = Number(n || 0); if (n >= 1e7) return '₹' + (n / 1e7).toFixed(2).replace(/\.?0+$/, '') + ' Cr'; if (n >= 1e5) return '₹' + (n / 1e5).toFixed(2).replace(/\.?0+$/, '') + ' L'; return rs(n); };
 let _pipeMode = 'board', _ov = null, _dragId = null, _wonFor = null, _lostFor = null;
 
-function periodStart() {
+const DP_OPTS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['last7', 'Last 7 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['last30', 'Last 30 days'], ['quarter', 'This quarter'], ['fy', 'This financial year'], ['year', 'This year'], ['all', 'All time'], ['custom', 'Custom range…']];
+function dpHTML(k, cb, def) { return `<select id="${k}Preset" onchange="dpSet('${k}');${cb}">${DP_OPTS.map(([v, l]) => `<option value="${v}" ${v === def ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <label class="muted dp-c" id="${k}Cust" style="font-size:13px;display:none">From <input type="date" id="${k}From" onchange="${cb}"> to <input type="date" id="${k}To" onchange="${cb}"></label>`; }
+function dpSet(k) { const v = document.getElementById(k + 'Preset').value, c = document.getElementById(k + 'Cust'); c.style.display = v === 'custom' ? '' : 'none';
+  if (v === 'custom' && !document.getElementById(k + 'From').value) { const [a, b] = anRange('month'); document.getElementById(k + 'From').value = _d2s(a); document.getElementById(k + 'To').value = _d2s(b); } }
+function dpRange(k, def) { const v = (document.getElementById(k + 'Preset') || {}).value || def || 'month', t = new Date(); t.setHours(0, 0, 0, 0);
+  let a, b; if (v === 'all') return [new Date(2000, 0, 1), new Date(2100, 0, 1)];
+  if (v === 'fy') { a = new Date(t.getMonth() >= 3 ? t.getFullYear() : t.getFullYear() - 1, 3, 1); b = t; }
+  else if (v === 'custom') { const f = document.getElementById(k + 'From').value, e = document.getElementById(k + 'To').value; a = f ? new Date(f + 'T00:00:00') : new Date(2000, 0, 1); b = e ? new Date(e + 'T00:00:00') : t; }
+  else [a, b] = anRange(v);
+  const end = new Date(b); end.setDate(end.getDate() + 1); return [a, end]; }
+function dpLabel(k, def) { const el = document.getElementById(k + 'Preset'), v = (el || {}).value || def || 'month';
+  if (v === 'custom') { const f = document.getElementById(k + 'From').value, e = document.getElementById(k + 'To').value; return `${f || '…'} to ${e || '…'}`; }
+  return ((DP_OPTS.find(o => o[0] === v) || [])[1] || v).toLowerCase(); }
+const dpIn = (k, x, def) => { if (!x) return false; const [a, b] = dpRange(k, def), d = new Date(x); return d >= a && d < b; };
+function periodStart() { return dpRange('p')[0]; }
+function _periodStartOld() {
   const v = (document.getElementById('pPeriod') || {}).value || 'month', n = new Date();
   if (v === 'month') return new Date(n.getFullYear(), n.getMonth(), 1);
   if (v === 'quarter') return new Date(n.getFullYear(), Math.floor(n.getMonth() / 3) * 3, 1);
   if (v === 'year') return new Date(n.getMonth() >= 3 ? n.getFullYear() : n.getFullYear() - 1, 3, 1); // Indian FY (Apr–Mar)
   return new Date(2000, 0, 1);
 }
-function periodLabel() { const v = (document.getElementById('pPeriod') || {}).value || 'month'; return { month: 'this month', quarter: 'this quarter', year: 'this FY', all: 'all time' }[v] || v; }
+function periodLabel() { return dpLabel('p'); }
 function fillPipeFilters() {
+  { const dp = document.getElementById('pDP'); if (dp && !dp.innerHTML) dp.innerHTML = dpHTML('p', 'renderPipeline()', 'month'); }
   const r = document.getElementById('pRep'); if (!r) return;
   const cur = r.value, cc = document.getElementById('pCatF').value;
   r.innerHTML = '<option value="">All salespeople</option>' + ownerFilterOpts(cur);
@@ -4194,7 +4235,7 @@ function renderPipeline() {
   if (!document.getElementById('pipeCards')) return;
   const rows = pipeFiltered(), ps = periodStart();
   const open = rows.filter(o => OPEN_STAGES.includes(o.stage));
-  const inP = o => new Date(o.won_at || o.closed_at || o.updated_at) >= ps;
+  const inP = o => dpIn('p', o.won_at || o.closed_at || o.updated_at);
   const won = rows.filter(o => o.stage === 'won' && inP(o)), lost = rows.filter(o => o.stage === 'lost' && inP(o));
   const openV = open.reduce((s, o) => s + oppVal(o), 0), wtd = open.reduce((s, o) => s + oppVal(o) * (o.probability || 0) / 100, 0);
   const wonV = won.reduce((s, o) => s + oppVal(o), 0), stuck = open.filter(o => daysIn(o) >= stuckDays());
@@ -4301,9 +4342,9 @@ async function renderFunnel(rows, ps) {
   let q = db.from('visits').select('id', { count: 'exact', head: true }).gte('checkin_at', ps.toISOString());
   if (rep) q = q.eq('user_id', rep);
   const { count } = await q;
-  const leads = cache.leads.filter(l => new Date(l.created_at) >= ps && (!rep || l.assigned_to === rep)).length;
-  const deals = rows.filter(o => new Date(o.created_at) >= ps).length;
-  const won = rows.filter(o => o.stage === 'won' && new Date(o.won_at) >= ps);
+  const leads = cache.leads.filter(l => dpIn('p', l.created_at) && (!rep || l.assigned_to === rep)).length;
+  const deals = rows.filter(o => dpIn('p', o.created_at)).length;
+  const won = rows.filter(o => o.stage === 'won' && dpIn('p', o.won_at));
   const steps = [['Leads', leads, '#22779A'], ['Check-ins', count || 0, '#0D9488'], ['Deals created', deals, '#7C3AED'], ['Won', won.length, '#16A34A']];
   const max = Math.max(1, ...steps.map(s => s[1]));
   document.getElementById('funnel').innerHTML = steps.map((s, i) => `
@@ -4608,14 +4649,14 @@ async function exportPipelineXlsx() {
   const wb = XLSX.utils.book_new();
   const add = (name, data) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.length ? data : [{ Note: 'No data' }]), name);
   add('Open pipeline', rows.filter(o => OPEN_STAGES.includes(o.stage)).map(deal));
-  add('Won orders', rows.filter(o => o.stage === 'won' && new Date(o.won_at) >= ps).map(wonRow));
-  add('Lost', rows.filter(o => o.stage === 'lost' && new Date(o.closed_at || o.updated_at) >= ps).map(o => ({ ...deal(o), 'Lost reason': o.lost_reason || '', Notes: o.lost_notes || '' })));
+  add('Won orders', rows.filter(o => o.stage === 'won' && dpIn('p', o.won_at)).map(wonRow));
+  add('Lost', rows.filter(o => o.stage === 'lost' && dpIn('p', o.closed_at || o.updated_at)).map(o => ({ ...deal(o), 'Lost reason': o.lost_reason || '', Notes: o.lost_notes || '' })));
   const cats = [...new Set(rows.map(o => o.order_categories?.name || 'Uncategorised'))];
   add('By category', cats.map(c => { const r = rows.filter(o => (o.order_categories?.name || 'Uncategorised') === c), op = r.filter(o => OPEN_STAGES.includes(o.stage));
     return { Category: c, 'Open deals': op.length, 'Open value (₹)': op.reduce((a, o) => a + oppVal(o), 0), 'Weighted (₹)': Math.round(op.reduce((a, o) => a + oppVal(o) * (o.probability || 0) / 100, 0)),
       ...Object.fromEntries(OPEN_STAGES.map(s => [STAGES[s] + ' (₹)', op.filter(o => o.stage === s).reduce((a, o) => a + oppVal(o), 0)])),
-      'Won in period (₹)': r.filter(o => o.stage === 'won' && new Date(o.won_at) >= ps).reduce((a, o) => a + oppVal(o), 0) }; }));
-  add('By salesperson', salesReps().map(u => { const r = rows.filter(o => ownerOf(o) === u.id), op = r.filter(o => OPEN_STAGES.includes(o.stage)), w = r.filter(o => o.stage === 'won' && new Date(o.won_at) >= ps);
+      'Won in period (₹)': r.filter(o => o.stage === 'won' && dpIn('p', o.won_at)).reduce((a, o) => a + oppVal(o), 0) }; }));
+  add('By salesperson', salesReps().map(u => { const r = rows.filter(o => ownerOf(o) === u.id), op = r.filter(o => OPEN_STAGES.includes(o.stage)), w = r.filter(o => o.stage === 'won' && dpIn('p', o.won_at));
     return { Salesperson: u.name || u.mobile, 'Open deals': op.length, 'Open value (₹)': op.reduce((a, o) => a + oppVal(o), 0), 'Won deals (period)': w.length, 'Won value (₹)': w.reduce((a, o) => a + oppVal(o), 0) }; }));
   XLSX.writeFile(wb, `pipeline_${todayStr()}.xlsx`);
 }
@@ -5204,17 +5245,24 @@ function renderFollowUps() {
 }
 
 // ---------- reports & targets ----------
+function repData() {
+  const k = 'rep', inR = x => dpIn(k, x, 'all');
+  const leads = (cache.leads || []).filter(l => inR(l.created_at));
+  const orders = (cache.orders || []).filter(o => o.stage === 'won' ? inR(o.won_at || o.updated_at) : o.stage === 'lost' ? inR(o.closed_at || o.updated_at) : inR(o.created_at));
+  return { leads, orders };
+}
 async function loadReports() {
+  { const dp = document.getElementById('repDP'); if (dp && !dp.innerHTML) dp.innerHTML = dpHTML('rep', 'loadReports()', 'all'); }
   await loadTargets();
-  const orders = cache.orders || [], visits = cache.visits || [], users = salesReps();
+  const RD = repData(), visits = cache.visits || [], users = salesReps(), orders = RD.orders, cacheLeads = RD.leads;
   const won = orders.filter(o => o.stage === 'won'), lost = orders.filter(o => o.stage === 'lost');
   const revenue = won.reduce((s, o) => s + oppVal(o), 0);
   const winRate = (won.length + lost.length) ? Math.round(won.length / (won.length + lost.length) * 100) : 0;
   document.getElementById('repCards').innerHTML =
-    kpi(cache.leads.length, 'Leads (all time)', 'blue', '◎') + kpi(cache.leads.filter(l => l.status === 'converted').length, 'Leads in pipeline', 'teal', '✓') +
+    kpi(cacheLeads.length, 'Leads', 'blue', '◎') + kpi(cacheLeads.filter(l => l.status === 'converted').length, 'Leads in pipeline', 'teal', '✓') +
     kpi(orders.length, 'Deals', 'purple', '#') + kpi(won.length, 'Won', 'green', '✓') + kpi(winRate + '%', 'Win rate', 'orange', '%') + kpi(_rupees(revenue), 'Revenue won', 'green', '₹');
   document.getElementById('perRepTbl').innerHTML = tbl(['Rep','Leads','Into pipeline','Visits (range)','Deals','Open pipeline','Won','Revenue won'],
-    users.map(u => { const uo = orders.filter(o => ownerOf(o) === u.id), uw = uo.filter(o => o.stage === 'won'), ul = cache.leads.filter(l => l.assigned_to === u.id);
+    users.map(u => { const uo = orders.filter(o => ownerOf(o) === u.id), uw = uo.filter(o => o.stage === 'won'), ul = cacheLeads.filter(l => l.assigned_to === u.id);
       return [esc(u.name) || esc(u.mobile), ul.length, ul.filter(l => l.status === 'converted').length, visits.filter(v => v.user_id === u.id).length, uo.length,
         _rupees(uo.filter(o => OPEN_STAGES.includes(o.stage)).reduce((s, o) => s + oppVal(o), 0)), uw.length, _rupees(uw.reduce((s, o) => s + oppVal(o), 0))]; }));
   renderTargets(); renderCharts();
@@ -5245,7 +5293,7 @@ const _pieOpt = () => ({ responsive: true, maintainAspectRatio: false, cutout: '
 const _pal = n => { const c = ['#22779A','#0D9488','#16A34A','#D97706','#DC2626','#7C3AED','#5B8DEF','#64748B']; return Array.from({length:n}, (_,i)=>c[i%c.length]); };
 function renderCharts() {
   if (typeof Chart === 'undefined') return;
-  const users = salesReps(), orders = cache.orders||[];
+  const users = salesReps(), orders = cache.orders||[], RD = repData(), FO = RD.orders, FL = RD.leads;
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const labels = users.map(u => u.name || u.mobile || '—');
   const targets = users.map(u => { const t=(cache.targets||[]).find(x=>x.user_id===u.id); return t?Number(t.target_amount):0; });
@@ -5254,16 +5302,16 @@ function renderCharts() {
   const pct = users.map((u,i)=> targets[i]? Math.round(achieved[i]/targets[i]*100):0);
   mkChart('chPct', { type:'bar', data:{ labels, datasets:[{label:'% of target',data:pct,backgroundColor:pct.map(p=>p>=100?'#16A34A':'#22779A')}] }, options:_barOpt() });
   const ls = Object.keys(STATUS_LABEL);
-  mkChart('chLeads', { type:'bar', data:{ labels:ls.map(s=>STATUS_LABEL[s]), datasets:[{label:'Leads',data:ls.map(s=>cache.leads.filter(l=>l.status===s).length),backgroundColor:_pal(ls.length)}] }, options:{ ..._barOpt(), plugins:{ legend:{ display:false } } } });
-  const srcMap = {}; cache.leads.forEach(l => { const n = l.source || 'Unknown'; srcMap[n] = (srcMap[n]||0)+1; });
+  mkChart('chLeads', { type:'bar', data:{ labels:ls.map(s=>STATUS_LABEL[s]), datasets:[{label:'Leads',data:ls.map(s=>FL.filter(l=>l.status===s).length),backgroundColor:_pal(ls.length)}] }, options:{ ..._barOpt(), plugins:{ legend:{ display:false } } } });
+  const srcMap = {}; FL.forEach(l => { const n = l.source || 'Unknown'; srcMap[n] = (srcMap[n]||0)+1; });
   mkChart('chSource', { type:'doughnut', data:{ labels:Object.keys(srcMap), datasets:[{data:Object.values(srcMap),backgroundColor:_pal(Object.keys(srcMap).length)}] }, options:_pieOpt() });
   const stages = [...OPEN_STAGES, 'won', 'lost'];
-  mkChart('chFunnel', { type:'bar', data:{ labels:stages.map(s=>STAGES[s]), datasets:[{label:'Deals',data:stages.map(s=>orders.filter(o=>o.stage===s).length),backgroundColor:stages.map(s=>STAGE_COLOR[s])}] }, options:{ ..._barOpt(), plugins:{ legend:{ display:false } } } });
-  mkChart('chWin', { type:'doughnut', data:{ labels:['Won','Lost'], datasets:[{data:[orders.filter(o=>o.stage==='won').length,orders.filter(o=>o.stage==='lost').length],backgroundColor:['#16A34A','#DC2626']}] }, options:_pieOpt() });
+  mkChart('chFunnel', { type:'bar', data:{ labels:stages.map(s=>STAGES[s]), datasets:[{label:'Deals',data:stages.map(s=>FO.filter(o=>o.stage===s).length),backgroundColor:stages.map(s=>STAGE_COLOR[s])}] }, options:{ ..._barOpt(), plugins:{ legend:{ display:false } } } });
+  mkChart('chWin', { type:'doughnut', data:{ labels:['Won','Lost'], datasets:[{data:[FO.filter(o=>o.stage==='won').length,FO.filter(o=>o.stage==='lost').length],backgroundColor:['#16A34A','#DC2626']}] }, options:_pieOpt() });
   const mo = []; for (let i=5;i>=0;i--) mo.push(new Date(now.getFullYear(), now.getMonth()-i, 1));
   const rev = mo.map(d => { const s=new Date(d.getFullYear(),d.getMonth(),1), e=new Date(d.getFullYear(),d.getMonth()+1,1); return orders.filter(o=>o.stage==='won'&&o.won_at&&new Date(o.won_at)>=s&&new Date(o.won_at)<e).reduce((a,o)=>a+oppVal(o),0); });
   mkChart('chRev', { type:'line', data:{ labels:mo.map(d=>d.toLocaleDateString('en-IN',{month:'short'})), datasets:[{label:'Revenue won',data:rev,borderColor:'#22779A',backgroundColor:'rgba(47,91,234,.12)',fill:true,tension:.3}] }, options:_barOpt() });
-  const catMap = {}; orders.forEach(o => { const n=o.order_categories?.name||'—'; catMap[n]=(catMap[n]||0)+1; });
+  const catMap = {}; FO.forEach(o => { const n=o.order_categories?.name||'—'; catMap[n]=(catMap[n]||0)+1; });
   mkChart('chCat', { type:'doughnut', data:{ labels:Object.keys(catMap), datasets:[{data:Object.values(catMap),backgroundColor:_pal(Object.keys(catMap).length)}] }, options:_pieOpt() });
 }
 
@@ -5668,12 +5716,14 @@ async function loadAnalytics() {
   const dayOf = ts => _d2s(new Date(ts));
   const per = (arr, f, val) => days.map(dd => arr.filter(x => f(x) === dd).reduce((s, x) => s + (val ? val(x) : 1), 0));
   const lbl = days.map(dd => new Date(dd + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+  const _cOpt = money => ({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: money ? { callbacks: { label: c => `${c.dataset.label}: ${rs(Math.round(c.raw))}` } } : {} },
+    scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }, y: { beginAtZero: true, grid: { color: '#eef1f6' }, ticks: money ? { callback: v => kpiShort(rs(v)) } : { precision: 0 } } } });
   mkChart('chAnTrend', { type: 'bar', data: { labels: lbl, datasets: [
-    { type: 'bar', label: 'Visits', data: per(D.visits, v => dayOf(v.checkin_at)), backgroundColor: '#22779A', yAxisID: 'y' },
-    { type: 'bar', label: 'New leads', data: per(D.leads, l => dayOf(l.created_at)), backgroundColor: '#5B8DEF', yAxisID: 'y' },
-    { type: 'line', label: 'Revenue won (Rs.)', data: per(D.won, o => dayOf(o.won_at), oppVal), borderColor: '#16A34A', backgroundColor: '#16A34A', yAxisID: 'y2', tension: .3 },
-    { type: 'line', label: 'Collected (Rs.)', data: per(D.pays.filter(p => p.status === 'verified'), p => p.received_on, p => Number(p.amount)), borderColor: '#D97706', backgroundColor: '#D97706', yAxisID: 'y2', tension: .3 },
-  ] }, options: { responsive: true, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Count' } }, y2: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Rs.' } } } } });
+    { label: 'Visits', data: per(D.visits, v => dayOf(v.checkin_at)), backgroundColor: '#22779A', borderRadius: 4 },
+    { label: 'New leads', data: per(D.leads, l => dayOf(l.created_at)), backgroundColor: '#93b4f5', borderRadius: 4 }] }, options: _cOpt(false) });
+  mkChart('chAnMoney', { type: 'bar', data: { labels: lbl, datasets: [
+    { label: 'Revenue won', data: per(D.won, o => dayOf(o.won_at), oppVal), backgroundColor: '#16A34A', borderRadius: 4 },
+    { label: 'Collected', data: per(D.pays.filter(p => p.status === 'verified'), p => p.received_on, p => Number(p.amount)), backgroundColor: '#F59E0B', borderRadius: 4 }] }, options: _cOpt(true) });
   // per salesperson
   const people = anPeople().filter(u => (!branch || u.branch_id === branch) && (!rep || u.id === rep));
   const extra = [...new Set([...D.visits.map(v => v.user_id), ...D.won.map(own)])].filter(id => id && !people.some(p => p.id === id) && ok(id));
@@ -5687,16 +5737,21 @@ async function loadAnalytics() {
   };
   const H = ['Name', 'Days on duty', 'Visits', 'Time at sites', 'New leads', 'New deals', 'New deal value', 'Won', 'Revenue won', 'Win rate', 'Collected', 'Km'];
   const toCells = (name, r) => [name, r.days, r.visits, hm(r.site), r.leads, r.nd, _rupees(r.ndv), r.won, _rupees(r.wonv), r.wr, _rupees(r.col), r.km];
-  const repRows = people.map(u => ({ u, r: rowFor([u.id]) })).sort((a, b) => b.r.wonv - a.r.wonv || b.r.visits - a.r.visits);
-  _an = { H, rows: repRows.map(x => toCells(x.u.name || x.u.email || x.u.mobile || '', x.r)), from, to };
-  document.getElementById('anRepTbl').innerHTML = tbl(H, repRows.map(x => toCells(`${esc(x.u.name || x.u.email || x.u.mobile)}<div class="muted" style="font-size:11px">${esc(branchName(x.u.branch_id) || '')}</div>`, x.r)));
+  const active = r => r.visits || r.days || r.leads || r.nd || r.won || r.col || r.km;
+  const allRows = people.map(u => ({ u, r: rowFor([u.id]) })), showAll = document.getElementById('anShowAll')?.checked;
+  const repRows = allRows.filter(x => showAll || active(x.r)).sort((a, b) => b.r.wonv - a.r.wonv || b.r.visits - a.r.visits), hidden = allRows.length - repRows.length;
+  const totR = rowFor(repRows.map(x => x.u.id)), totCells = toCells('<b>Total</b>', totR).map((c, i) => i ? `<b>${c}</b>` : c);
+  _an = { H, rows: [...repRows.map(x => toCells(x.u.name || x.u.email || x.u.mobile || '', x.r)), toCells('Total', totR)], from, to };
+  document.getElementById('anRepTbl').innerHTML = `<label class="muted" style="font-size:12.5px;display:inline-flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" id="anShowAll" ${showAll ? 'checked' : ''} onchange="loadAnalytics()"> Show people with no activity${hidden ? ` (${hidden} hidden)` : ''}</label>` +
+    tbl(H, [...repRows.map(x => toCells(`${esc(x.u.name || x.u.email || x.u.mobile)}<div class="muted" style="font-size:11px">${esc(branchName(x.u.branch_id) || '')}</div>`, x.r)), totCells], i => i === repRows.length ? 'class="totrow"' : '');
   // per branch (only when all branches & all reps)
   const bp = document.getElementById('anBranchPanel');
   if (!branch && !rep && _branches.length) {
     bp.style.display = '';
     const groups = _branches.filter(b => b.active !== false).map(b => ({ name: b.name, ids: anPeople().filter(u => u.branch_id === b.id).map(u => u.id) }));
     const none = anPeople().filter(u => !u.branch_id).map(u => u.id); if (none.length) groups.push({ name: 'No branch', ids: none });
-    document.getElementById('anBranchTbl').innerHTML = tbl(['Branch', ...H.slice(1)], groups.map(g => toCells(esc(g.name), rowFor(g.ids))));
+    const bRows = groups.map(g => ({ g, r: rowFor(g.ids) })).filter(x => active(x.r)), bt = rowFor(bRows.flatMap(x => x.g.ids));
+    document.getElementById('anBranchTbl').innerHTML = tbl(['Branch', ...H.slice(1)], [...bRows.map(x => toCells(esc(x.g.name), x.r)), toCells('<b>Total</b>', bt).map((c, i) => i ? `<b>${c}</b>` : c)], i => i === bRows.length ? 'class="totrow"' : '');
   } else bp.style.display = 'none';
 }
 function anExport() {
