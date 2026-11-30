@@ -2029,9 +2029,11 @@ function vrfDash(L, box) {
   const pct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '—', onTime = quoted.filter(r => r.late === false).length, timed = quoted.filter(r => r.late != null).length;
   const red = (x, on) => on ? `<b style="color:#b91c1c">${x}</b>` : x, chgAvg = _vAvg(R.map(r => r.chg)), fmtChg = x => x == null ? '—' : (x > 0 ? '+' : '') + x.toFixed(1) + '%';
   const withTat = R.filter(r => r.tat != null);
+  const stVal = k => { const a = R.filter(r => r.v.status === k); return `${kpiShort(rs(Math.round(a.reduce((s, r) => s + Number(r.v.final_value || r.v.quote_value || 0), 0))))} <small class="muted">${a.length} project${a.length === 1 ? '' : 's'}</small>`; };
   const tiles = [['Enquiries', R.length], ['Open now', open.length], ['Not picked', n('new')], ['Avg time to pick', _vFmtD(_vAvg(R.map(r => r.pick))) + ` <small class="muted">target ${ph} h</small>`],
     ['Avg time to quote (TAT)', _vFmtD(_vAvg(R.map(r => r.tat))) + ` <small class="muted">calendar time</small>`], ['Avg quote timer', (x => x == null ? '—' : fmtWH(x))(_vAvg(R.filter(r => r.timer && r.timer.done).map(r => r.timer.h))) + ` <small class="muted">working h</small>`], ['Timer in red now', red(open.filter(r => r.timer && !r.timer.done && r.timer.lvl === 'r').length, open.some(r => r.timer && !r.timer.done && r.timer.lvl === 'r'))], ['Quotes within target', pct(withTat.filter(r => !r.tatOver).length, withTat.length)],
     ['Past target now', red(open.filter(r => r.over).length, open.some(r => r.over))], ['Quotes on promised date', pct(onTime, timed)], ['Quoted', quoted.length],
+    ['Quote sent to sales – value', stVal('quote_sent')], ['Sent to client – value', stVal('client')], ['Finalised – value', stVal('finalised')],
     ['Won', `${won.length} (${pct(won.length, won.length + lost.length)})`], ['Lost', lost.length], ['Won value', rs(won.reduce((a, r) => a + Number(r.v.final_value || r.v.quote_value || 0), 0))],
     ['First quote → order value', fmtChg(chgAvg)], ['Awaiting outcome', R.filter(r => r.waitingOutcome).length], ['Sales update due', red(R.filter(r => r.stale).length, R.some(r => r.stale))]];
   // per engineer
