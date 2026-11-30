@@ -1682,7 +1682,7 @@ function tbl(headers, rows, rowAttrs) {
     '</tbody></table></div>';
 }
 function kpiShort(n) {
-  let s = String(n).trim(); if (/^Rs\.? ?[\d,]+$/.test(s)) s = '₹' + s.replace(/^Rs\.? ?/, ''); if (!/^₹[\d,]+$/.test(s) || s.length <= 9) return s;
+  let s = String(n).trim(); if (/^Rs\.? ?[\d,]+$/.test(s)) s = '₹' + s.replace(/^Rs\.? ?/, ''); if (!/^₹[\d,]+$/.test(s) || s.length <= 8) return s;
   const v = Number(s.replace(/[₹,]/g, '')), f = x => (Math.round(x * 100) / 100).toString();
   return v >= 1e7 ? '₹' + f(v / 1e7) + ' Cr' : v >= 1e5 ? '₹' + f(v / 1e5) + ' L' : s;
 }
