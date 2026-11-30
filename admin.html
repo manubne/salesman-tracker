@@ -262,6 +262,19 @@
 .vrf-tl{max-height:340px;overflow-y:auto;border:1px solid #e5e9f0;border-radius:12px;padding:8px;background:#fafbfd}
 .vrf-msg{margin:6px 0;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid #eef1f6;font-size:13px}
 .vrf-msg.q{border-color:#fdba74;background:#fff7ed}.vrf-msg.sys{background:transparent;border:0;color:#64748b;font-size:12px;padding:2px 6px}
+.vd-money{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px}
+.vd-money>div{background:#fff;border:1px solid #e5e9f0;border-left:4px solid var(--c);border-radius:12px;padding:14px 16px}
+.vd-money .l{font-size:12.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.vd-money .v{font-size:26px;font-weight:750;letter-spacing:-.6px;margin:4px 0 2px;white-space:nowrap}
+.vd-money .s{font-size:12.5px;color:var(--muted)}
+.vd-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px}
+.vd-groups>div{background:#fff;border:1px solid #e5e9f0;border-radius:12px;padding:12px 16px}
+.vd-groups h3{font-size:13px;margin:0 0 6px;color:var(--text);display:flex;align-items:center;gap:6px}
+.vd-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;border-top:1px dashed #edf0f5;font-size:13.5px}
+.vd-row:first-of-type{border-top:0}.vd-row span{color:var(--muted)}.vd-row b{font-size:15px;white-space:nowrap}.vd-row b.bad{color:#b91c1c}.vd-row b.good{color:#15803d}
+.vd-row small{font-weight:500;color:var(--muted);font-size:11.5px;margin-left:4px}
+.vd-eng td{text-align:center}.vd-eng td:first-child{text-align:left;white-space:nowrap}.vd-eng th{white-space:nowrap;text-align:center}.vd-eng th:first-child{text-align:left}
+.vd-eng .z{color:#cbd2dc}.vd-eng tr.idle td{opacity:.55}
 .vrf-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
 .vrf-stats div{background:#fff;border:1px solid #e5e9f0;border-radius:12px;padding:10px 12px}.vrf-stats b{font-size:20px;display:block}
 </style>
@@ -2029,12 +2042,23 @@ function vrfDash(L, box) {
   const pct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '—', onTime = quoted.filter(r => r.late === false).length, timed = quoted.filter(r => r.late != null).length;
   const red = (x, on) => on ? `<b style="color:#b91c1c">${x}</b>` : x, chgAvg = _vAvg(R.map(r => r.chg)), fmtChg = x => x == null ? '—' : (x > 0 ? '+' : '') + x.toFixed(1) + '%';
   const withTat = R.filter(r => r.tat != null);
-  const stVal = k => { const a = R.filter(r => r.v.status === k); return `${kpiShort(rs(Math.round(a.reduce((s, r) => s + Number(r.v.final_value || r.v.quote_value || 0), 0))))} <small class="muted">${a.length} project${a.length === 1 ? '' : 's'}</small>`; };
+  const vOf = a => a.reduce((s, r) => s + Number(r.v.final_value || r.v.quote_value || 0), 0), np = n => `${n} project${n === 1 ? '' : 's'}`;
+  const money = [['Quote with sales', R.filter(r => r.v.status === 'quote_sent'), '#6366f1', 'design has sent, sales yet to send to client'], ['Sent to client', R.filter(r => r.v.status === 'client'), '#0ea5e9', 'waiting for the client'],
+    ['Finalised', R.filter(r => r.v.status === 'finalised'), '#f59e0b', 'price agreed, order awaited'], ['Won', won, '#16a34a', 'orders received']];
+  const pipeAll = R.filter(r => ['quote_sent', 'client', 'finalised'].includes(r.v.status));
+  const moneyHtml = `<div class="vd-money">${money.map(([l, a, c, s]) => `<div style="--c:${c}"><div class="l">${l}</div><div class="v" title="${rs(Math.round(vOf(a)))}">${kpiShort(rs(Math.round(vOf(a))))}</div><div class="s">${np(a.length)} · ${s}</div></div>`).join('')}
+    <div style="--c:#22779A"><div class="l">Total quoted, not yet won</div><div class="v" title="${rs(Math.round(vOf(pipeAll)))}">${kpiShort(rs(Math.round(vOf(pipeAll))))}</div><div class="s">${np(pipeAll.length)} with sales, client or finalised</div></div></div>`;
+  const RW = (l, v, cls, note) => `<div class="vd-row"><span>${l}</span><b class="${cls || ''}">${v}${note ? `<small>${note}</small>` : ''}</b></div>`;
+  const redN = open.filter(r => r.timer && !r.timer.done && r.timer.lvl === 'r').length, overN = open.filter(r => r.over).length, staleN = R.filter(r => r.stale).length;
+  const wtPct = withTat.length ? Math.round(withTat.filter(r => !r.tatOver).length * 100 / withTat.length) : null, otPct = timed ? Math.round(onTime * 100 / timed) : null;
+  const pc = x => x == null ? '—' : x + '%', pcCls = x => x == null ? '' : x >= 90 ? 'good' : x < 70 ? 'bad' : '';
+  const groupsHtml = `<div class="vd-groups">
+    <div><h3>📥 Workload</h3>${RW('Enquiries in this list', R.length)}${RW('Open now', open.length)}${RW('Not picked yet', n('new'), n('new') ? 'bad' : '')}${RW('Past target now', overN, overN ? 'bad' : 'good')}${RW('Quote timer in red', redN, redN ? 'bad' : 'good')}</div>
+    <div><h3>⏱ Speed</h3>${RW('Avg time to pick', _vFmtD(_vAvg(R.map(r => r.pick))), '', `target ${ph} h`)}${RW('Avg time to quote', _vFmtD(_vAvg(R.map(r => r.tat))), '', 'calendar')}${RW('Avg quote timer', (x => x == null ? '—' : fmtWH(x))(_vAvg(R.filter(r => r.timer && r.timer.done).map(r => r.timer.h))), '', 'working h')}${RW('Quotes within target', pc(wtPct), pcCls(wtPct))}${RW('Quotes on promised date', pc(otPct), pcCls(otPct))}</div>
+    <div><h3>🏁 Results</h3>${RW('Quoted', quoted.length)}${RW('Won', won.length, won.length ? 'good' : '', won.length + lost.length ? pct(won.length, won.length + lost.length) + ' win rate' : '')}${RW('Lost', lost.length, lost.length ? 'bad' : '')}${RW('Awaiting outcome', R.filter(r => r.waitingOutcome).length)}${RW('Sales update due', staleN, staleN ? 'bad' : 'good')}${RW('First quote → order value', fmtChg(chgAvg))}</div></div>`;
   const tiles = [['Enquiries', R.length], ['Open now', open.length], ['Not picked', n('new')], ['Avg time to pick', _vFmtD(_vAvg(R.map(r => r.pick))) + ` <small class="muted">target ${ph} h</small>`],
     ['Avg time to quote (TAT)', _vFmtD(_vAvg(R.map(r => r.tat))) + ` <small class="muted">calendar time</small>`], ['Avg quote timer', (x => x == null ? '—' : fmtWH(x))(_vAvg(R.filter(r => r.timer && r.timer.done).map(r => r.timer.h))) + ` <small class="muted">working h</small>`], ['Timer in red now', red(open.filter(r => r.timer && !r.timer.done && r.timer.lvl === 'r').length, open.some(r => r.timer && !r.timer.done && r.timer.lvl === 'r'))], ['Quotes within target', pct(withTat.filter(r => !r.tatOver).length, withTat.length)],
-    ['Past target now', red(open.filter(r => r.over).length, open.some(r => r.over))], ['Quotes on promised date', pct(onTime, timed)], ['Quoted', quoted.length],
-    ['Quote sent to sales – value', stVal('quote_sent')], ['Sent to client – value', stVal('client')], ['Finalised – value', stVal('finalised')],
-    ['Won', `${won.length} (${pct(won.length, won.length + lost.length)})`], ['Lost', lost.length], ['Won value', rs(won.reduce((a, r) => a + Number(r.v.final_value || r.v.quote_value || 0), 0))],
+    ['Past target now', red(open.filter(r => r.over).length, open.some(r => r.over))], ['Quotes on promised date', pct(onTime, timed)], ['Quoted', quoted.length],    ['Won', `${won.length} (${pct(won.length, won.length + lost.length)})`], ['Lost', lost.length], ['Won value', rs(won.reduce((a, r) => a + Number(r.v.final_value || r.v.quote_value || 0), 0))],
     ['First quote → order value', fmtChg(chgAvg)], ['Awaiting outcome', R.filter(r => r.waitingOutcome).length], ['Sales update due', red(R.filter(r => r.stale).length, R.some(r => r.stale))]];
   // per engineer
   const eng = new Map(); const row = (id, name) => { if (!eng.has(id)) eng.set(id, { name, all: [] }); return eng.get(id); };
@@ -2050,8 +2074,12 @@ function vrfDash(L, box) {
   const lostWhy = Object.entries(lost.reduce((m, r) => { const k = (r.v.lost_reason || 'No reason given').trim(); m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const revWhy = Object.entries(R.reduce((m, r) => { (r.v.rev_types || []).forEach(k => { m[k] = (m[k] || 0) + 1; }); return m; }, {})).sort((a, b) => b[1] - a[1]);
   const vals = R.filter(r => r.chg != null);
-  box.innerHTML = `<div class="vrf-stats">${tiles.map(([k, v]) => `<div><span class="muted" style="font-size:12px">${k}</span><b>${v}</b></div>`).join('')}</div>
-    <div class="panel"><h2>Design engineers <span class="sub">load and turnaround · pick in ${ph} h · quote timer green ${vrfCfg0('vrf_green', 12)} working h, red after ${vrfCfg0('vrf_green', 12) + vrfCfg0('vrf_amber', 12)}</span></h2><div style="overflow-x:auto">${tbl(['Engineer', 'Total', 'Open', 'Not started', 'Preparing', 'Awaiting vendor', 'Past promised date', 'Past target', 'Quotes sent', 'Avg TAT', 'Within target', 'On promised date', 'Revisions', 'Won', 'Lost'], E)}</div></div>
+  const zc = x => (x === 0 || x === '0' || x === '—') ? `<span class="z">${x === '—' ? '—' : '·'}</span>` : x;
+  const Es = E.slice().sort((a, b) => (b[1] > 0) - (a[1] > 0) || b[2] - a[2] || b[1] - a[1]);
+  const engHtml = `<div style="overflow-x:auto"><table class="vd-eng"><thead><tr>${['Engineer', 'Total', 'Open', 'To start', 'Preparing', 'At vendor', 'Late vs promise', 'Past target', 'Quoted', 'Avg TAT', 'In target', 'On promise', 'Revisions', 'Won', 'Lost'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${Es.map(r => `<tr class="${r[1] ? '' : 'idle'}">${r.map((c, i) => `<td>${i ? zc(c) : c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  box.innerHTML = moneyHtml + groupsHtml + `
+    <div class="panel"><h2>Design engineers <span class="sub">load and turnaround · pick in ${ph} h · quote timer green ${vrfCfg0('vrf_green', 12)} working h, red after ${vrfCfg0('vrf_green', 12) + vrfCfg0('vrf_amber', 12)} · · = none</span></h2>${engHtml}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
       <div class="panel"><h2>Where the enquiries are</h2><div style="height:250px"><canvas id="vdStage"></canvas></div></div>
       <div class="panel"><h2>Age of open enquiries</h2><div style="height:250px"><canvas id="vdAge"></canvas></div></div>
