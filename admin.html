@@ -50,6 +50,12 @@
     main { padding:16px; }
   }
   /* ---- KPI tiles ---- */
+  .daysheet { border:1px solid var(--border); border-radius:14px; margin:6px 0 16px; overflow:hidden; background:#fbfcfe; }
+  .ds-head { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 16px; background:#eef6fa; border-bottom:1px solid var(--border); }
+  .ds-job { display:grid; grid-template-columns:92px 1fr 130px; gap:14px; padding:12px 16px; border-bottom:1px solid #eef1f6; cursor:pointer; background:#fff; }
+  .ds-job:hover { background:#f6fafc; } .ds-job:last-child { border-bottom:0; }
+  .ds-time b { display:block; font-size:15px; } .ds-time span { font-size:11.5px; color:var(--muted); }
+  .ds-body > div { margin-bottom:3px; } .ds-st { text-align:right; }
   .secl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:4px 2px 8px; }
   .chbox { position:relative; height:240px; }
   h3.ch { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 8px; }
@@ -898,7 +904,11 @@
         <div class="toolbar"><div class="seg" id="svcSeg"><button data-f="open" onclick="svcSetFilter('open')">Open</button><button data-f="unassigned" onclick="svcSetFilter('unassigned')">Not assigned</button><button data-f="overdue" onclick="svcSetFilter('overdue')">Overdue</button><button data-f="waiting" onclick="svcSetFilter('waiting')">Waiting</button><button data-f="done" onclick="svcSetFilter('done')">Resolved</button><button data-f="all" onclick="svcSetFilter('all')">All</button></div>
           <input id="svcQ" placeholder="Search ticket, customer, mobile, serial…" oninput="renderSvcTickets()" style="min-width:240px">
           <select id="svcCat" onchange="renderSvcTickets()"><option value="">All types</option><option value="breakdown">Breakdown</option><option value="installation">Installation</option><option value="preventive">Preventive</option><option value="complaint">Complaint</option><option value="demo">Demo</option><option value="other">Other</option></select>
+          <select id="svcTech" onchange="svcTechPick()" title="Show one technician's jobs"><option value="">All technicians</option></select>
+          <label class="muted" style="font-size:13px">Day <input type="date" id="svcDay" onchange="renderSvcTickets()" title="Jobs scheduled on this day"></label>
+          <button class="btn sec" id="svcDayClr" style="display:none" onclick="svcClearDay()">Clear</button>
           <button class="btn" data-perm="svc.ticket.create" onclick="svcJobForm({})">+ New job</button></div>
+        <div id="svcDaySheet"></div>
         <div id="svcTicketTbl"></div></div>
     </div>
     <div id="svcBoard" class="view">
@@ -6264,7 +6274,7 @@ const svcTechName = id => (_svc.techs.find(t => t.user_id === id) || {}).name ||
 async function loadSvcTickets() {
   svcSubscribe();
   const [{ data, error }] = await Promise.all([
-    db.from('service_tickets').select('*, machine:service_machines(id, model, serial_no, warranty_until), service_jobs(id, job_no, status, technician_id, scheduled_at, rating, work_minutes, resolution)').order('created_at', { ascending: false }).limit(1000),
+    db.from('service_tickets').select('*, machine:service_machines(id, model, serial_no, warranty_until), service_jobs(id, job_no, type, status, technician_id, scheduled_at, created_at, accepted_at, arrived_at, work_started_at, work_ended_at, instructions, rating, work_minutes, resolution)').order('created_at', { ascending: false }).limit(1000),
     can('svc.job.view_all') || can('svc.job.assign') ? svcLoadTechs() : Promise.resolve()]);
   if (error) { document.getElementById('svcTicketTbl').innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
   _svc.tickets = data || []; renderSvcTickets(); svcBadge();
@@ -6283,7 +6293,11 @@ function renderSvcTickets() {
   const q = (document.getElementById('svcQ')?.value || '').toLowerCase(), cat = document.getElementById('svcCat')?.value || '';
   const f = _svc.filter;
   document.querySelectorAll('#svcSeg button').forEach(b => b.classList.toggle('active', b.dataset.f === f));
-  const rows = T.filter(t => (f === 'open' ? svcOpen(t) : f === 'unassigned' ? un.includes(t) : f === 'overdue' ? svcOverdue(t) : f === 'waiting' ? ['waiting_customer', 'waiting_parts'].includes(t.status) : f === 'done' ? !svcOpen(t) : true)
+  const techF = document.getElementById('svcTech')?.value || '', dayF = document.getElementById('svcDay')?.value || '';
+  svcFillTechSel();
+  const jobMatch = j => !['cancelled'].includes(j.status) && (!techF || j.technician_id === techF) && (!dayF || svcJobDay(j) === dayF);
+  const useJobF = techF || dayF;
+  const rows = T.filter(t => (!useJobF || (t.service_jobs || []).some(jobMatch)) && (useJobF && dayF ? true : f === 'open' ? svcOpen(t) : f === 'unassigned' ? un.includes(t) : f === 'overdue' ? svcOverdue(t) : f === 'waiting' ? ['waiting_customer', 'waiting_parts'].includes(t.status) : f === 'done' ? !svcOpen(t) : true)
     && (!cat || t.category === cat) && (!BRANCH || !t.branch_id || t.branch_id === BRANCH)
     && (!q || `${t.ticket_no} ${t.subject} ${t.contact_name || ''} ${t.contact_mobile || ''} ${t.city || ''} ${t.machine?.model || ''} ${t.machine?.serial_no || ''}`.toLowerCase().includes(q)));
   document.getElementById('svcTicketTbl').innerHTML = tbl(['Ticket', 'Customer', 'Problem', 'Type', 'Cover', 'Technician', 'Status', 'Deadline', 'Created'],
@@ -6295,7 +6309,42 @@ function renderSvcTickets() {
         aj.length ? esc(svcTechName(aj[aj.length - 1].technician_id)) + `<div class="muted" style="font-size:11.5px">${esc(svcW(aj[aj.length - 1].status))}</div>` : (svcOpen(t) ? '<span style="color:var(--red);font-weight:650">Not assigned</span>' : (lj ? esc(svcTechName(lj.technician_id)) : '—')),
         svcChip(t.status), svcOverdue(t) ? `<span style="color:var(--red);font-weight:650">Overdue</span><div class="muted" style="font-size:11.5px">${fmtDT(t.sla_due_at)}</div>` : (svcOpen(t) ? fmtDT(t.sla_due_at) : '—'), fmtDT(t.created_at)]; }),
     i => `style="cursor:pointer" onclick="openSvcTicket('${rows[i].id}')"`);
+  svcRenderDaySheet(techF, dayF, jobMatch);
 }
+const svcJobDay = j => { const d = new Date(j.scheduled_at || j.created_at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function svcFillTechSel() {
+  const el = document.getElementById('svcTech'); if (!el || el.dataset.n == _svc.techs.length) return;
+  const cur = el.value; el.dataset.n = _svc.techs.length;
+  el.innerHTML = '<option value="">All technicians</option>' + _svc.techs.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(t => `<option value="${t.user_id}" ${t.user_id === cur ? 'selected' : ''}>${esc(t.name || t.mobile || '')}</option>`).join('');
+}
+function svcTechPick() { const d = document.getElementById('svcDay'); if (document.getElementById('svcTech').value && !d.value) d.value = todayStr(); renderSvcTickets(); }
+function svcClearDay() { document.getElementById('svcTech').value = ''; document.getElementById('svcDay').value = ''; renderSvcTickets(); }
+let _svcSheet = [];
+function svcRenderDaySheet(techF, dayF, jobMatch) {
+  const box = document.getElementById('svcDaySheet'); document.getElementById('svcDayClr').style.display = techF || dayF ? '' : 'none';
+  if (!techF && !dayF) { box.innerHTML = ''; _svcSheet = []; return; }
+  const items = []; _svc.tickets.forEach(t => (t.service_jobs || []).filter(jobMatch).forEach(j => items.push({ t, j })));
+  items.sort((a, b) => (a.j.scheduled_at || a.j.created_at).localeCompare(b.j.scheduled_at || b.j.created_at)); _svcSheet = items;
+  const who = techF ? svcTechName(techF) : 'All technicians', day = dayF ? new Date(dayF + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'all dates';
+  const done = items.filter(x => x.j.status === 'completed').length, tm = d => d ? new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+  const map = t => t.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}` : (t.address || t.city) ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([t.address, t.city].filter(Boolean).join(', '))}` : '';
+  box.innerHTML = `<div class="daysheet"><div class="ds-head"><div><b>${esc(who)}</b> · ${esc(day)}<div class="muted" style="font-size:12.5px">${items.length} job${items.length === 1 ? '' : 's'} · ${done} completed · ${items.length - done} pending</div></div>
+    <div style="display:flex;gap:8px"><button class="btn sm sec" onclick="svcSheetExcel()">Download Excel</button><button class="btn sm sec" onclick="svcSheetPrint()">Print</button></div></div>
+    ${items.length ? items.map(({ t, j }, i) => { const m = map(t); return `<div class="ds-job" onclick="openSvcTicket('${t.id}')">
+      <div class="ds-time"><b>${j.scheduled_at ? tm(j.scheduled_at) : 'Any time'}</b><span>${esc(j.job_no || '')}</span></div>
+      <div class="ds-body"><div class="ds-top"><b>${esc(t.contact_name || '—')}</b> ${svcCov(t.coverage)} <span class="muted">${esc(svcW(j.type || t.category))}</span>${!techF ? ` · <b>${esc(svcTechName(j.technician_id))}</b>` : ''}</div>
+        <div>${esc(t.subject || '')}${t.machine ? ` <span class="muted">· ${esc(t.machine.model || '')}${t.machine.serial_no ? ' · ' + esc(t.machine.serial_no) : ''}</span>` : ''}</div>
+        <div class="muted" style="font-size:12.5px">📍 ${esc([t.address, t.city].filter(Boolean).join(', ') || 'No address')}${m ? ` · <a href="${m}" target="_blank" onclick="event.stopPropagation()">Directions</a>` : ''}${t.contact_mobile ? ` · 📞 <a href="tel:${esc(t.contact_mobile)}" onclick="event.stopPropagation()">${esc(t.contact_mobile)}</a>` : ''}</div>
+        ${j.instructions ? `<div class="muted" style="font-size:12.5px">📝 ${esc(j.instructions)}</div>` : ''}
+        <div class="muted" style="font-size:12px">${[j.accepted_at && 'Accepted ' + tm(j.accepted_at), j.arrived_at && 'Reached ' + tm(j.arrived_at), j.work_started_at && 'Started ' + tm(j.work_started_at), j.work_ended_at && 'Finished ' + tm(j.work_ended_at)].filter(Boolean).join(' → ')}</div></div>
+      <div class="ds-st">${svcChip(j.status)}<div class="muted" style="font-size:11.5px;margin-top:4px">${esc(t.ticket_no)}</div></div></div>`; }).join('') : '<div class="empty">No jobs for this technician on this day.</div>'}</div>`;
+}
+function svcSheetRows() { return _svcSheet.map(({ t, j }) => ({ Time: j.scheduled_at ? new Date(j.scheduled_at).toLocaleString('en-IN') : 'Any time', Job: j.job_no || '', Ticket: t.ticket_no, Technician: svcTechName(j.technician_id), Customer: t.contact_name || '', Mobile: t.contact_mobile || '', Address: [t.address, t.city].filter(Boolean).join(', '), Problem: t.subject || '', Type: svcW(j.type || t.category), Cover: t.coverage || '', Machine: t.machine ? [t.machine.model, t.machine.serial_no].filter(Boolean).join(' · ') : '', Instructions: j.instructions || '', Status: svcW(j.status) })); }
+function svcSheetExcel() { if (typeof XLSX === 'undefined') return alert('Excel library not loaded yet'); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(svcSheetRows().length ? svcSheetRows() : [{ Note: 'No jobs' }]), 'Jobs');
+  XLSX.writeFile(wb, `jobs-${(document.getElementById('svcTech').selectedOptions[0]?.text || 'all').replace(/\W+/g, '-')}-${document.getElementById('svcDay').value || 'all'}.xlsx`); }
+function svcSheetPrint() { const r = svcSheetRows(), w = window.open('', '_blank'); if (!w) return; const h = Object.keys(r[0] || { Note: '' });
+  w.document.write(`<title>Job sheet</title><style>body{font-family:system-ui;font-size:12px;padding:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}</style><h3>${esc(document.querySelector('#svcDaySheet .ds-head b')?.textContent || '')} — ${esc(document.getElementById('svcDay').value || 'all dates')}</h3><table><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr>${r.map(o => `<tr>${h.map(x => `<td>${esc(String(o[x]))}</td>`).join('')}</tr>`).join('')}</table>`);
+  w.document.close(); w.print(); }
 async function openSvcTicket(id) {
   svcModal('<div class="empty">Loading…</div>', true);
   const { data: t, error } = await db.from('service_tickets').select('*, machine:service_machines(*), service_jobs(*), ticket_messages(*)').eq('id', id).maybeSingle();
