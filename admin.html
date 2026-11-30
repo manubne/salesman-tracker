@@ -385,7 +385,7 @@
       <button data-v="svcComm" data-perm="svc.ticket.view_all,svc.billing" onclick="show('svcComm')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span>Commissioning reports</span></button>
       <button data-v="svcBilling" data-perm="svc.billing,svc.warranty.override,svc.job.assign" onclick="show('svcBilling')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span>Service billing</span><span class="badge" id="sbBadge" style="display:none"></span></button>
       <button data-v="svcAmc" data-perm="svc.amc.view,svc.amc.manage" onclick="show('svcAmc')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg><span>AMC contracts</span></button>
-      <button data-v="svcReports" data-perm="svc.reports" onclick="show('svcReports')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>Service reports</span></button>
+      <button data-v="svcReports" data-perm="svc.reports" onclick="show('svcReports')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>Service analytics</span></button>
       <div class="navlabel">Expenses</div>
       <button data-v="expenses" onclick="show('expenses')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M15 16l2 2 3-4"/></svg><span>Expense claims</span><span class="badge" id="expBadge" style="display:none"></span></button>
       <div class="navlabel">Team</div>
@@ -909,7 +909,21 @@
         <div id="svcAmcTbl"></div></div>
     </div>
     <div id="svcReports" class="view">
-      <div class="panel"><h2>Service reports</h2><div class="toolbar">From <input type="date" id="srFrom" onchange="loadSvcReports()"> to <input type="date" id="srTo" onchange="loadSvcReports()"></div></div>
+      <div class="panel"><h2>Service analytics <span class="sub">jobs done, pending, warranty vs paid, and money collected</span></h2><div class="toolbar">
+        <select id="srPreset" onchange="srPreset(this.value)">
+          <option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">This week</option><option value="last7">Last 7 days</option>
+          <option value="month" selected>This month</option><option value="lastmonth">Last month</option><option value="last30">Last 30 days</option><option value="quarter">This quarter</option><option value="year">This year</option><option value="custom">Custom range…</option>
+        </select>
+        <label class="muted" style="font-size:13px">From <input type="date" id="srFrom" onchange="srCustom()"></label>
+        <label class="muted" style="font-size:13px">To <input type="date" id="srTo" onchange="srCustom()"></label>
+        <select id="srGroup" onchange="loadSvcReports()"><option value="day">Day by day</option><option value="week">Week by week</option><option value="month">Month by month</option></select>
+        <button class="btn" onclick="srExport()">Download Excel</button></div></div>
+      <div class="kpis" id="svcAnKpis"></div>
+      <div class="kpis" id="svcAnMoney"></div>
+      <div class="panel"><h2>Trend <span class="sub">raised, completed and collected per <span id="srGrpLbl">day</span></span></h2><div style="height:260px"><canvas id="srChart"></canvas></div></div>
+      <div class="panel"><h2>Period by period</h2><div id="srTbl" style="overflow-x:auto"></div></div>
+      <div class="panel"><h2>Warranty vs AMC vs paid <span class="sub">tickets raised in the period, and money against them</span></h2><div id="srCov"></div></div>
+      <div class="panel"><h2>Performance</h2></div>
       <div class="kpis" id="svcRepKpis"></div>
       <div class="panel"><h2>Technician scorecard <span class="sub">who finished how many jobs and how fast</span></h2><div id="svcRepTbl"></div></div>
       <div class="panel"><div id="svcRepMore"></div></div>
@@ -6524,10 +6538,79 @@ async function svcSaveAmc(id, renewOf) {
 }
 
 // ---------- reports ----------
+const srYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function srPreset(p) { if (p === 'custom') return; const [a, b] = anRange(p); document.getElementById('srFrom').value = srYmd(a); document.getElementById('srTo').value = srYmd(b);
+  document.getElementById('srGroup').value = ['quarter', 'year'].includes(p) ? (p === 'year' ? 'month' : 'week') : 'day'; loadSvcReports(); }
+function srCustom() { document.getElementById('srPreset').value = 'custom'; loadSvcReports(); }
+let _srRows = [], _srCovRows = [];
+function srKey(d, g) { const x = new Date(typeof d === 'string' && d.length === 10 ? d + 'T00:00:00' : d); if (g === 'month') return srYmd(x).slice(0, 7);
+  if (g === 'week') { x.setDate(x.getDate() - (x.getDay() + 6) % 7); } return srYmd(x); }
+function srLabel(k, g) { if (g === 'month') return new Date(k + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  const d = new Date(k + 'T00:00:00'); return (g === 'week' ? 'Week of ' : '') + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (g === 'day' ? ' ' + d.toLocaleDateString('en-IN', { weekday: 'short' }) : ''); }
+async function svcAnalytics(fromD, toD, f, t) {
+  const g = document.getElementById('srGroup').value; document.getElementById('srGrpLbl').textContent = g;
+  const inR = d => d && d >= f && d <= t, inD = d => d && d >= fromD && d <= toD;
+  const [{ data: tk }, { data: jb }, { data: amc }, { count: openAll }] = await Promise.all([
+    db.from('service_tickets').select('id, status, coverage, category, created_at, resolved_at, closed_at, sla_due_at').or(`and(created_at.gte.${f},created_at.lte.${t}),and(resolved_at.gte.${f},resolved_at.lte.${t}),and(closed_at.gte.${f},closed_at.lte.${t})`).limit(10000),
+    db.from('service_jobs').select('id, status, billing, bill_amount, bill_status, billed_at, pay_received, pay_date, created_at, ticket_id, service_tickets(coverage)').or(`and(billed_at.gte.${f},billed_at.lte.${t}),and(pay_date.gte.${fromD},pay_date.lte.${toD}),and(created_at.gte.${f},created_at.lte.${t})`).limit(10000),
+    db.from('amc_contracts').select('id, amount, paid_amount, start_date, status').gte('start_date', fromD).lte('start_date', toD).limit(5000),
+    db.from('service_tickets').select('id', { count: 'exact', head: true }).not('status', 'in', '(closed,cancelled,resolved)')]);
+  const T = tk || [], J = jb || [], A = amc || [];
+  const doneAt = x => ['resolved', 'closed'].includes(x.status) ? (x.resolved_at || x.closed_at) : null;
+  const raised = T.filter(x => inR(x.created_at)), completed = T.filter(x => inR(doneAt(x))), pending = raised.filter(svcOpen);
+  const overdue = pending.filter(x => x.sla_due_at && new Date(x.sla_due_at) < new Date());
+  const cov = x => x.coverage === 'warranty' ? 'warranty' : x.coverage === 'amc' ? 'amc' : x.coverage === 'free' ? 'free' : 'chargeable';
+  const jcov = j => j.billing || (j.service_tickets && j.service_tickets.coverage) || 'chargeable';
+  const billed = J.filter(j => j.bill_amount && inR(j.billed_at)), paid = J.filter(j => j.pay_received && inD(j.pay_date));
+  const sum = (a, k) => a.reduce((s, x) => s + Number(x[k] || 0), 0);
+  const billedV = sum(billed, 'bill_amount'), paidV = sum(paid, 'pay_received'), amcV = sum(A, 'amount'), amcPaid = sum(A, 'paid_amount');
+  const outstanding = J.filter(j => j.bill_amount && inR(j.billed_at)).reduce((s, j) => s + Math.max(0, Number(j.bill_amount) - Number(j.pay_received || 0)), 0);
+  const cnt = (a, c) => a.filter(x => cov(x) === c).length;
+  document.getElementById('svcAnKpis').innerHTML =
+    kpi(raised.length, 'Service calls raised', 'blue', '◎') + kpi(completed.length, 'Completed', 'green', '✓') + kpi(pending.length, 'Pending (of those raised)', 'orange', '⏳') +
+    kpi(overdue.length, 'Pending past deadline', 'red', '⚠') + kpi(cnt(raised, 'warranty'), 'Warranty', 'teal', '🛡') + kpi(cnt(raised, 'amc'), 'AMC', 'purple', '📋') +
+    kpi(cnt(raised, 'chargeable') + cnt(raised, 'free'), 'Non-warranty (paid / free)', 'orange', '₹') + kpi(openAll || 0, 'Pending right now (all dates)', 'red', '●');
+  document.getElementById('svcAnMoney').innerHTML =
+    kpi(rs(Math.round(billedV)), `Billed (${billed.length} jobs)`, 'blue', '🧾') + kpi(rs(Math.round(paidV)), `Collected (${paid.length} payments)`, 'green', '₹') +
+    kpi(rs(Math.round(outstanding)), 'Still to collect (on these bills)', 'red', '⏳') + kpi(rs(Math.round(amcV)), `AMC sold (${A.length} contracts)`, 'purple', '📋') + kpi(rs(Math.round(amcPaid)), 'AMC collected', 'teal', '₹');
+  // buckets
+  const keys = []; { const d = new Date(fromD + 'T00:00:00'), e = new Date(toD + 'T00:00:00'); let guard = 0;
+    while (d <= e && guard++ < 800) { const k = srKey(d, g); if (!keys.includes(k)) keys.push(k); d.setDate(d.getDate() + 1); } }
+  const B = {}; keys.forEach(k => B[k] = { raised: 0, done: 0, pending: 0, warranty: 0, amc: 0, chargeable: 0, billed: 0, collected: 0 });
+  raised.forEach(x => { const b = B[srKey(x.created_at, g)]; if (!b) return; b.raised++; if (svcOpen(x)) b.pending++; const c = cov(x); b[c === 'free' ? 'chargeable' : c]++; });
+  completed.forEach(x => { const b = B[srKey(doneAt(x), g)]; if (b) b.done++; });
+  billed.forEach(j => { const b = B[srKey(j.billed_at, g)]; if (b) b.billed += Number(j.bill_amount); });
+  paid.forEach(j => { const b = B[srKey(j.pay_date, g)]; if (b) b.collected += Number(j.pay_received); });
+  _srRows = keys.map(k => ({ Period: srLabel(k, g), Raised: B[k].raised, Completed: B[k].done, 'Pending (still open)': B[k].pending, Warranty: B[k].warranty, AMC: B[k].amc, 'Non-warranty': B[k].chargeable, 'Billed (₹)': Math.round(B[k].billed), 'Collected (₹)': Math.round(B[k].collected) }));
+  const show = _srRows.filter(r => r.Raised || r.Completed || r['Billed (₹)'] || r['Collected (₹)']);
+  const tot = { Period: '<b>Total</b>' }; Object.keys(_srRows[0] || {}).slice(1).forEach(c => tot[c] = _srRows.reduce((s, r) => s + r[c], 0));
+  const fmt = (c, v) => c.includes('₹') ? (v ? rs(v) : '—') : (v || '—');
+  document.getElementById('srTbl').innerHTML = show.length ? tbl(Object.keys(_srRows[0]), [...show.slice().reverse(), tot].map(r => Object.entries(r).map(([c, v]) => c === 'Period' ? v : fmt(c, v))))
+    : '<div class="muted" style="padding:10px 0">No service activity in this period.</div>';
+  mkChart('srChart', { type: 'bar', data: { labels: keys.map(k => srLabel(k, g)), datasets: [
+      { label: 'Raised', data: keys.map(k => B[k].raised), backgroundColor: '#93c5fd', yAxisID: 'y' },
+      { label: 'Completed', data: keys.map(k => B[k].done), backgroundColor: '#34d399', yAxisID: 'y' },
+      { label: 'Collected ₹', type: 'line', data: keys.map(k => Math.round(B[k].collected)), borderColor: '#f59e0b', backgroundColor: '#f59e0b', yAxisID: 'y1', tension: .3 }] },
+    options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Calls' } }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '₹ collected' } } } } });
+  // coverage
+  const CL = { warranty: 'Warranty', amc: 'AMC', chargeable: 'Paid (non-warranty)', free: 'Free / goodwill' };
+  const rid = new Set(raised.map(x => x.id));
+  _srCovRows = ['warranty', 'amc', 'chargeable', 'free'].map(c => { const r = raised.filter(x => cov(x) === c), js = J.filter(j => rid.has(j.ticket_id) && cov({ coverage: jcov(j) }) === c);
+    return { Type: CL[c], Raised: r.length, Completed: r.filter(x => !svcOpen(x)).length, Pending: r.filter(svcOpen).length, 'Billed (₹)': Math.round(sum(js.filter(j => j.bill_amount), 'bill_amount')), 'Collected (₹)': Math.round(sum(js, 'pay_received')) }; }).filter(r => r.Raised);
+  document.getElementById('srCov').innerHTML = _srCovRows.length ? tbl(Object.keys(_srCovRows[0]), _srCovRows.map(r => Object.entries(r).map(([c, v]) => fmt(c, v)))) : '<div class="muted" style="padding:10px 0">No service calls raised in this period.</div>';
+}
+function srExport() {
+  if (typeof XLSX === 'undefined') { alert('Excel library not loaded yet, try again'); return; }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_srRows.length ? _srRows : [{ Note: 'No data' }]), 'By period');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_srCovRows.length ? _srCovRows : [{ Note: 'No data' }]), 'Warranty vs paid');
+  XLSX.writeFile(wb, `service-analytics-${document.getElementById('srFrom').value}-to-${document.getElementById('srTo').value}.xlsx`);
+}
 async function loadSvcReports() {
   const from = document.getElementById('srFrom'), to = document.getElementById('srTo');
-  if (!from.value) { from.value = new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10); to.value = todayStr(); }
+  if (!from.value) { const [a, b] = anRange(document.getElementById('srPreset').value || 'month'); from.value = srYmd(a); to.value = srYmd(b); }
   const f = new Date(from.value + 'T00:00:00').toISOString(), t = new Date(to.value + 'T23:59:59').toISOString();
+  svcAnalytics(from.value, to.value, f, t).catch(e => console.error('svcAnalytics', e));
   const [{ data: jobs }, { data: tk }] = await Promise.all([
     db.from('service_jobs').select('id, technician_id, type, status, work_minutes, travel_minutes, rating, resolution, billing, created_at, accepted_at, work_started_at, work_ended_at, ticket_id').gte('created_at', f).lte('created_at', t).limit(5000),
     db.from('service_tickets').select('id, status, category, coverage, created_at, resolved_at, sla_due_at, machine_id, first_response_at').gte('created_at', f).lte('created_at', t).limit(5000)]);
