@@ -2079,7 +2079,7 @@ function vrfDash(L, box) {
   const engHtml = `<div style="overflow-x:auto"><table class="vd-eng"><thead><tr>${['Engineer', 'Total', 'Open', 'To start', 'Preparing', 'At vendor', 'Late vs promise', 'Past target', 'Quoted', 'Avg TAT', 'In target', 'On promise', 'Revisions', 'Won', 'Lost'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${Es.map(r => `<tr class="${r[1] ? '' : 'idle'}">${r.map((c, i) => `<td>${i ? zc(c) : c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   box.innerHTML = moneyHtml + groupsHtml + `
-    <div class="panel"><h2>Design engineers <span class="sub">load and turnaround · pick in ${ph} h · quote timer green ${vrfCfg0('vrf_green', 12)} working h, red after ${vrfCfg0('vrf_green', 12) + vrfCfg0('vrf_amber', 12)} · · = none</span></h2>${engHtml}</div>
+    <div class="panel"><h2>Design engineers <span class="sub">load and turnaround · pick in ${ph} h · quote timer green ${vrfCfg0('vrf_green', 12)} working h, red after ${vrfCfg0('vrf_green', 12) + vrfCfg0('vrf_amber', 12)} · a dot means none</span></h2>${engHtml}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
       <div class="panel"><h2>Where the enquiries are</h2><div style="height:250px"><canvas id="vdStage"></canvas></div></div>
       <div class="panel"><h2>Age of open enquiries</h2><div style="height:250px"><canvas id="vdAge"></canvas></div></div>
