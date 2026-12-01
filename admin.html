@@ -61,6 +61,7 @@
   .as-i { display:inline-flex; align-items:center; gap:6px; border:1px solid #e5e9f0; background:#f8fafc; border-radius:999px; padding:6px 12px; font-size:13px; color:var(--muted); cursor:pointer; }
   .as-i b { color:var(--text); font-size:14px; } .as-i.on { background:#fff4ec; border-color:#fcd9bd; color:#9a3412; } .as-i.on b { color:#c2410c; } .as-i:hover { filter:brightness(.97); }
   tr.totrow td { background:#f3f7fa; border-top:2px solid #d9e2ea; }
+  .kv > div, .vrf-card .ln { overflow-wrap:anywhere; min-width:0; }
   .secl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:4px 2px 8px; }
   .chbox { position:relative; height:240px; }
   h3.ch { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 8px; }
@@ -1967,6 +1968,15 @@ function qTimer(kind, start, end) {
 const fmtWH = h => { const m = Math.round(h * 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' m' : ''); };
 const qTimerChip = (t, st = '') => !t ? '' : `<span class="vrf-chip vrf-${t.lvl}" style="${st}" title="Working hours only. Green up to ${t.g} h, amber up to ${t.g + t.am} h, red after that.">${t.done ? 'Took ' : '⏱ '}${fmtWH(t.h)}</span>`;
 const qrTimer = r => r.status === 'cancelled' ? null : qTimer('other', r.clock_start || r.created_at, ['open', 'in_progress'].includes(r.status) ? null : (r.ready_at || r.updated_at));
+// A location that is a pasted map link is shown as a short name + "Open map", never as the raw long URL.
+function vrfLoc(v, link) {
+  const loc = String(v.location || '').trim(), city = v.city ? ', ' + esc(v.city) : '';
+  const m = loc.match(/https?:\/\/\S+/); if (!m) return esc(loc) + city;
+  const url = m[0], rest = loc.replace(url, '').trim();
+  let name = rest; if (!name) { const pm = url.match(/\/(?:place|dir\/[^/]*|search)\/([^/@?]+)/); if (pm) { try { name = decodeURIComponent(pm[1].replace(/\+/g, ' ')).split(',')[0].trim(); } catch (_) {} } }
+  const label = esc(name || 'Map location');
+  return link ? `${label}${city} · <a href="${esc(url)}" target="_blank" rel="noopener">📍 Open map</a>` : `📍 ${label}${city}`;
+}
 const vrfTimer = v => v.details_pending ? null : ['new', 'picked', 'preparing', 'vendor'].includes(v.status) ? qTimer('vrf', v.tat_start || v.details_at || v.created_at, null)
   : v.quote_sent_at && !['on_hold'].includes(v.status) ? qTimer('vrf', v.tat_start || v.details_at || v.created_at, v.quote_sent_at) : null;
 const VRF_OUT = { reviewing: 'Client is reviewing', negotiating: 'Negotiating price', changes: 'Client wants changes', delayed: 'Decision delayed', likely_win: 'Likely to win', likely_loss: 'Likely to lose' };
@@ -2029,7 +2039,7 @@ function renderVrf() {
   const card = v => `<div class="vrf-card" onclick="vrfOpen('${v.id}')">
       <div class="no"><span>${esc(v.vrf_no)}${v.revision ? ` <span class="vrf-chip vrf-b" style="margin:0">R${v.revision}</span>` : ''}</span><span>${vrfDays(v.created_at.slice(0, 10))}d</span></div>
       <div class="pn">${esc(v.project_name)}</div>
-      <div class="ln">${esc(v.location)}${v.city ? ', ' + esc(v.city) : ''}</div>
+      <div class="ln">${vrfLoc(v)}</div>
       <div class="ln">${esc(v.brand)} · ${esc(VRF_SCOPE[v.scope] || '')}</div>
       <div class="ln">Sales: ${esc(v.sales_name || '—')}${v.owner_name ? ' · Design: ' + esc(v.owner_name) : ''}</div>
       ${vrfDue(v)}${vrfPendChip(v)}${['new', 'picked', 'preparing', 'vendor'].includes(v.status) ? qTimerChip(vrfTimer(v)) : ''}${v.status === 'new' && vrfTat(v) ? `<span class="vrf-chip vrf-r">${vrfTat(v)}</span>` : ''}${vrfOutChip(v)}${v.unread ? `<span class="vrf-chip vrf-b">${v.unread} new msg</span>` : ''}
@@ -2127,7 +2137,7 @@ function vrfDash(L, box) {
         `<a href="#" onclick="vrfOpen('${v.id}');return false"><b>${esc(v.vrf_no)}</b></a>`, esc(v.project_name), esc(v.sales_name || '—'), rs(v.first_quote), v.quote_value ? rs(v.quote_value) : '—', rs(v.final_value), red(fmtChg(r.chg), r.chg < -10), v.revision || 0]; }))}</div>` : '<div class="empty">No finalised or won projects with a quote value in this list yet.</div>'}</div>
     ${vrfDesign() ? '<div class="panel"><h2>Coming up <span class="sub">VRF leads that are not yet a deal – an early look for the design team</span></h2><div id="vdLeads" class="muted">Loading…</div></div>' : ''}
     <div class="panel"><h2>All enquiries <span class="sub">${R.length} in this list</span> <button class="btn sm sec" style="float:right" onclick="vrfDashExport()">Download Excel</button></h2><div style="overflow-x:auto;max-height:520px;overflow-y:auto">${tbl(['VRF', 'Project', 'Brand', 'Salesperson', 'Engineer', 'Stage', 'Age', 'Time to pick', 'TAT to quote', 'Promised', 'Rev', 'Value', 'Outcome / where it stands'],
-      R.map(r => { const v = r.v; return [`<a href="#" onclick="vrfOpen('${v.id}');return false"><b>${esc(v.vrf_no)}</b></a>`, esc(v.project_name) + `<div class="muted" style="font-size:12px">${esc([v.location, v.city].filter(Boolean).join(', '))}</div>`, esc(v.brand), esc(v.sales_name || '—'), esc(v.owner_name || 'Not assigned') + (v.auto_assigned ? ' <span class="muted" style="font-size:12px">(auto)</span>' : ''),
+      R.map(r => { const v = r.v; return [`<a href="#" onclick="vrfOpen('${v.id}');return false"><b>${esc(v.vrf_no)}</b></a>`, esc(v.project_name) + `<div class="muted" style="font-size:12px">${vrfLoc(v)}</div>`, esc(v.brand), esc(v.sales_name || '—'), esc(v.owner_name || 'Not assigned') + (v.auto_assigned ? ' <span class="muted" style="font-size:12px">(auto)</span>' : ''),
         esc(VRF_LBL[v.status] || v.status) + (r.over ? ` <span class="vrf-chip vrf-r" style="margin:0">${esc(r.over)}</span>` : ''), Math.round(r.age || 0) + ' d', red(_vFmtD(r.pick), r.pickOver), red(_vFmtD(r.tat), r.tatOver) + qTimerChip(r.timer, 'margin:0 0 0 6px') + (r.late === true ? ' <span class="vrf-chip vrf-r" style="margin:0">after promised date</span>' : ''), v.promised_at ? esc(v.promised_at) : '—', v.revision ? 'R' + v.revision : '—',
         v.final_value || v.quote_value ? rs(v.final_value || v.quote_value) : '—', esc(r.outcome) + (v.lost_reason ? `<div class="muted" style="font-size:12px">${esc(v.lost_reason)}</div>` : v.sales_outcome && r.waitingOutcome ? `<div class="muted" style="font-size:12px">${esc(VRF_OUT[v.sales_outcome] || '')}</div>` : '')]; }))}</div></div>`;
   window._vrfDash = R;
@@ -2253,7 +2263,7 @@ async function vrfOpen(id, keepTab) {
   const docsNeed = (S('vrf', {}).docs_required || ['boq', 'drawings', 'cad']);
   const urls = await signedUrlsFrom('vrf', (files || []).map(f => f.path));
   const kv = [['Status', `<b>${esc(VRF_LBL[v.status])}</b>${v.revision ? ` · R${v.revision}` : ''}${v.details_pending ? (needDraw ? ` · <span class="vrf-chip vrf-r">Drawings needed from sales</span> <span class="muted">upload them as “Enquiry file” below</span>` : ` · <span class="vrf-chip vrf-r">Details needed from sales</span> <button class="btn sm" onclick="vrfForm(VRF.find(x => x.id === '${v.id}'))">Add details</button>`) : v.waiting_on_sales ? ' · <span class="vrf-chip vrf-a">Waiting on sales</span>' : ` <button class="btn sm sec" onclick="vrfForm(VRF.find(x => x.id === '${v.id}'))">Edit details</button>`}`],
-    ['Location', esc(v.location + (v.city ? ', ' + v.city : ''))], ['Scope', esc(VRF_SCOPE[v.scope])], ['Asked by', esc(VRF_FROM[v.enquiry_from] + (v.enquiry_from_name ? ' – ' + v.enquiry_from_name : ''))],
+    ['Location', vrfLoc(v, true)], ['Scope', esc(VRF_SCOPE[v.scope])], ['Asked by', esc(VRF_FROM[v.enquiry_from] + (v.enquiry_from_name ? ' – ' + v.enquiry_from_name : ''))],
     ['Brand', esc(v.brand)], ['Building', esc([v.building_type, v.area_sqft ? v.area_sqft + ' sq ft' : '', v.floors ? v.floors + ' floors' : '', v.approx_tr ? '~' + v.approx_tr + ' TR' : ''].filter(Boolean).join(' · ') || '—')],
     ['Client needs it by', esc(v.needed_by || '—')], ['Salesperson', esc(nm(v.sales_id))], ['Design', esc(v.owner_id ? nm(v.owner_id) : 'Not assigned') + (v.auto_assigned ? ' <span class="muted">(assigned automatically)</span>' : '')],
     ['Promised to sales', v.promised_at ? esc(v.promised_at) + (v.promise_changes ? ` <span class="muted">(moved ${v.promise_changes}×)</span>` : '') : '—'],
