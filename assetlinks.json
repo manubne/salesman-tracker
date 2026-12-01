@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.bne.salesman_tracker",
+      "sha256_cert_fingerprints": ["81:99:8E:89:F1:F8:22:76:27:C8:90:C7:23:BA:D9:C8:9C:82:E2:38:23:66:E9:EF:92:12:CC:CF:86:96:72:68"]
+    }
+  }
+]
