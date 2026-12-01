@@ -1382,7 +1382,7 @@
         <div>
           <h4 style="font-size:13px;margin-bottom:8px">Documents</h4>
           <div class="thumbs" id="ovDocs"></div>
-          <div style="margin-top:8px"><input type="file" id="ovUpload" accept="image/*,application/pdf" multiple> <select id="ovUpKind"><option value="drawing">Drawing</option><option value="document">Document</option><option value="po">PO copy</option><option value="payment">Payment proof</option><option value="site">Site photo</option></select> <button class="btn sec sm" onclick="uploadOppDoc()">Upload</button></div>
+          <div style="margin-top:8px"><input type="file" id="ovUpload" accept="image/*,application/pdf" multiple> <select id="ovUpKind"><option value="quote">Quote</option><option value="po">PO copy</option><option value="drawing">Drawing</option><option value="document">Document</option><option value="payment">Payment proof</option><option value="site">Site photo</option></select> <button class="btn sec sm" onclick="uploadOppDoc()">Upload</button></div>
           <h4 style="font-size:13px;margin:18px 0 8px">History</h4>
           <div class="timeline" id="ovTimeline"></div>
         </div>
@@ -1540,7 +1540,7 @@ const STATUS_LABEL = { new:'New', contacted:'Contacted', visit_scheduled:'Visit 
 const FLAG_LABEL = { far_from_site:'Far from site', short_visit:'Short visit', mock_location:'Fake GPS', low_accuracy:'Weak GPS', location_saved:'Location saved', meeting_not_verified:'Meeting not verified', meeting_code_skipped:'Code skipped', code_to_other_number:'Code to other number' };
 const OTP_LABEL = { verified:['Verified','green'], skipped:['Skipped','orange'], not_verified:['Not verified','red'], pending:['Pending','orange'] };
 function otpHtml(s) { const o = OTP_LABEL[s]; return o ? `<span class="otp otp-${o[1]}">${o[0]}</span>` : '<span class="muted">—</span>'; }
-const KIND_LABEL = { card_front:'Card (front)', card_back:'Card (back)', site:'Site', machine:'Machine', drawing:'Drawing', po:'PO copy', payment:'Payment proof', document:'Document', other:'Other' };
+const KIND_LABEL = { card_front:'Card (front)', card_back:'Card (back)', site:'Site', machine:'Machine', drawing:'Drawing', quote:'Quote', po:'PO copy', payment:'Payment proof', document:'Document', other:'Other' };
 
 // ---- map provider: Google Maps first; falls back to OpenStreetMap automatically if Google refuses (e.g. billing not enabled) ----
 const MP = {
