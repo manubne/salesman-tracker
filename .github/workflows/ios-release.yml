@@ -69,10 +69,8 @@ jobs:
           sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $X
           grep -n "PRODUCT_BUNDLE_IDENTIFIER\|TARGETED_DEVICE_FAMILY" $X
           # Google Maps key for the iPhone app
-          MAPS_KEY=$(grep -o 'AIza[0-9A-Za-z_-]*' ../ios-setup.sh | head -1)
-          test -n "$MAPS_KEY"
-          MAPS_KEY="$MAPS_KEY" perl -0pi -e 's/import Flutter\n/import Flutter\nimport GoogleMaps\n/; s/(\s*)(GeneratedPluginRegistrant\.register)/$1GMSServices.provideAPIKey("$ENV{MAPS_KEY}")$1$2/' ios/Runner/AppDelegate.swift
-          grep -c "GMSServices.provideAPIKey" ios/Runner/AppDelegate.swift
+          perl -0pi -e 's/import Flutter\n/import Flutter\nimport GoogleMaps\n/; s/(\s*)(GeneratedPluginRegistrant\.register)/$1GMSServices.provideAPIKey("AIzaSyBl7Bd642INeLQaR8olZGMy2ZP0fKC5W5U")$1$2/' ios/Runner/AppDelegate.swift
+          cat ios/Runner/AppDelegate.swift
           # app icon from the BNE logo (Apple does not accept transparent icons)
           python3 - <<'PY'
           import glob
