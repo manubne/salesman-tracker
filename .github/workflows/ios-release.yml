@@ -1,0 +1,127 @@
+name: iOS release (TestFlight)
+# Builds the signed iPhone app and uploads it to TestFlight. Run by hand from the Actions page ("Run workflow").
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ios-release.yml']
+concurrency:
+  group: ios-release
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APPSTORE_KEY_ID }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APPSTORE_P8 }}
+      BUNDLE_ID: org.bne.bneone
+      BUILD_NO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack app from base64
+        run: |
+          base64 -D -i appcode.b64 -o app.zip || base64 -d appcode.b64 > app.zip
+          rm -rf app
+          unzip -o -q app.zip
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Tools (signing helper, image library)
+        run: |
+          python3 -m venv "$HOME/tools"
+          "$HOME/tools/bin/pip" install --quiet codemagic-cli-tools pillow
+          echo "$HOME/tools/bin" >> "$GITHUB_PATH"
+      - name: Create the iOS project (org.bne)
+        working-directory: app
+        run: flutter create --org org.bne --platforms=ios .
+      - name: iPhone settings (name, bundle ID, permissions, background location, icon)
+        working-directory: app
+        run: |
+          P=ios/Runner/Info.plist
+          pl() { /usr/libexec/PlistBuddy -c "$1" "$P"; }
+          pl "Set :CFBundleDisplayName BNEOne" || pl "Add :CFBundleDisplayName string BNEOne"
+          add() { pl "Delete :$1" 2>/dev/null || true; pl "Add :$1 string $2"; }
+          add NSLocationWhenInUseUsageDescription "BNEOne uses your location to verify customer visits and check-ins."
+          add NSLocationAlwaysAndWhenInUseUsageDescription "While you are on duty, BNEOne records your route so visits and travel claims are verified. Tracking stops when you end your day."
+          add NSLocationAlwaysUsageDescription "While you are on duty, BNEOne records your route so visits and travel claims are verified. Tracking stops when you end your day."
+          add NSCameraUsageDescription "BNEOne uses the camera for site photos, bills, visiting cards and machine serial numbers."
+          add NSPhotoLibraryUsageDescription "BNEOne lets you attach photos and bills from your gallery."
+          add NSPhotoLibraryAddUsageDescription "BNEOne can save photos and documents you download to your gallery."
+          add NSMicrophoneUsageDescription "BNEOne uses the microphone to record voice notes you send in chat."
+          pl "Delete :UIBackgroundModes" 2>/dev/null || true
+          pl "Add :UIBackgroundModes array"
+          pl "Add :UIBackgroundModes:0 string location"
+          pl "Add :UIBackgroundModes:1 string fetch"
+          pl "Add :UIBackgroundModes:2 string remote-notification"
+          pl "Delete :ITSAppUsesNonExemptEncryption" 2>/dev/null || true
+          pl "Add :ITSAppUsesNonExemptEncryption bool false"
+          # ML Kit text recognition needs iOS 15.5 or later
+          sed -i '' "s/^# platform :ios.*/platform :ios, '15.5'/" ios/Podfile
+          grep -q "^platform :ios" ios/Podfile || sed -i '' "1s/^/platform :ios, '15.5'\n/" ios/Podfile
+          X=ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g' $X
+          # App Store identifier, iPhone only
+          sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = org\.bne\.salesmanTracker/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID}/g" $X
+          sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $X
+          grep -n "PRODUCT_BUNDLE_IDENTIFIER\|TARGETED_DEVICE_FAMILY" $X
+          # Google Maps key for the iPhone app
+          MAPS_KEY=$(grep -o 'AIza[0-9A-Za-z_-]*' ../ios-setup.sh | head -1)
+          test -n "$MAPS_KEY"
+          MAPS_KEY="$MAPS_KEY" perl -0pi -e 's/import Flutter\n/import Flutter\nimport GoogleMaps\n/; s/(\s*)(GeneratedPluginRegistrant\.register)/$1GMSServices.provideAPIKey("$ENV{MAPS_KEY}")$1$2/' ios/Runner/AppDelegate.swift
+          grep -c "GMSServices.provideAPIKey" ios/Runner/AppDelegate.swift
+          # app icon from the BNE logo (Apple does not accept transparent icons)
+          python3 - <<'PY'
+          import glob
+          from PIL import Image
+          logo = Image.open('assets/logo.png').convert('RGBA')
+          bb = logo.getchannel('A').point(lambda a: 255 if a > 20 else 0).getbbox() or (0, 0, *logo.size)
+          c = logo.crop(bb); s = max(c.size)
+          sq = Image.new('RGBA', (s, s), (0, 0, 0, 0)); sq.paste(c, ((s - c.size[0]) // 2, (s - c.size[1]) // 2))
+          for f in glob.glob('ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png'):
+              px = Image.open(f).size[0]
+              ic = Image.new('RGBA', (px, px), (255, 255, 255, 255))
+              inner = round(px * 0.80); ic.alpha_composite(sq.resize((inner, inner), Image.LANCZOS), ((px - inner) // 2, (px - inner) // 2))
+              ic.convert('RGB').save(f)
+              print('icon', f, px)
+          PY
+      - name: Get packages
+        working-directory: app
+        run: |
+          flutter pub get
+          cd ios && pod install
+      - name: Signing (certificate and App Store profile from Apple)
+        working-directory: app
+        run: |
+          # each run makes its own signing certificate: remove older ones first so Apple's limit is never reached
+          python3 - <<'PY'
+          import os, time, json, urllib.request, jwt
+          tok = jwt.encode({'iss': os.environ['APP_STORE_CONNECT_ISSUER_ID'], 'iat': int(time.time()), 'exp': int(time.time()) + 900, 'aud': 'appstoreconnect-v1'},
+                           os.environ['APP_STORE_CONNECT_PRIVATE_KEY'], algorithm='ES256', headers={'kid': os.environ['APP_STORE_CONNECT_KEY_IDENTIFIER']})
+          def call(method, path):
+              r = urllib.request.Request('https://api.appstoreconnect.apple.com' + path, method=method, headers={'Authorization': 'Bearer ' + tok})
+              with urllib.request.urlopen(r) as x:
+                  b = x.read()
+                  return json.loads(b) if b else {}
+          certs = [c for c in call('GET', '/v1/certificates?limit=200')['data'] if c['attributes']['certificateType'] in ('DISTRIBUTION', 'IOS_DISTRIBUTION')]
+          print('distribution certificates found:', len(certs))
+          for c in certs:
+              call('DELETE', '/v1/certificates/' + c['id']); print('removed', c['attributes'].get('name'))
+          PY
+          ssh-keygen -t rsa -b 2048 -m PEM -f "$HOME/cert_key" -q -N ""
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create --delete-stale-profiles --certificate-key=@file:$HOME/cert_key
+          keychain initialize
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build the signed app
+        working-directory: app
+        run: flutter build ipa --release --build-name=1.0 --build-number=${BUILD_NO} --dart-define=BUILD_NO=${BUILD_NO} --export-options-plist="$HOME/export_options.plist"
+      - name: Upload to TestFlight
+        working-directory: app
+        run: |
+          IPA=$(find build/ios/ipa -name "*.ipa" | head -1)
+          ls -la "$IPA"
+          app-store-connect publish --path "$IPA"
