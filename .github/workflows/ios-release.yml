@@ -59,6 +59,25 @@ jobs:
           pl "Add :UIBackgroundModes:2 string remote-notification"
           pl "Delete :ITSAppUsesNonExemptEncryption" 2>/dev/null || true
           pl "Add :ITSAppUsesNonExemptEncryption bool false"
+          # email links are handled by the app itself (app_links), not by Flutter's own router
+          pl "Delete :FlutterDeepLinkingEnabled" 2>/dev/null || true
+          pl "Add :FlutterDeepLinkingEnabled bool false"
+          # push notifications and bneone.com links
+          cat > ios/Runner/Runner.entitlements <<'ENT'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>aps-environment</key>
+            <string>production</string>
+            <key>com.apple.developer.associated-domains</key>
+            <array>
+              <string>applinks:bneone.com</string>
+            </array>
+          </dict>
+          </plist>
+          ENT
+          plutil -lint ios/Runner/Runner.entitlements
           # ML Kit text recognition needs iOS 15.5 or later
           sed -i '' "s/^# platform :ios.*/platform :ios, '15.5'/" ios/Podfile
           grep -q "^platform :ios" ios/Podfile || sed -i '' "1s/^/platform :ios, '15.5'\n/" ios/Podfile
@@ -67,6 +86,9 @@ jobs:
           # App Store identifier, iPhone only
           sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = org\.bne\.salesmanTracker/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID}/g" $X
           sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' $X
+          # attach the entitlements to the app target (its bundle ID line ends right after the ID; the test target's does not)
+          sed -i '' "s|PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};|PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID}; CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;|g" $X
+          test "$(grep -c 'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements' $X)" -ge 3
           grep -n "PRODUCT_BUNDLE_IDENTIFIER\|TARGETED_DEVICE_FAMILY" $X
           # Google Maps key for the iPhone app
           MAPS_KEY=$(grep -o 'AIza[0-9A-Za-z_-]*' ../ios-setup.sh | head -1)
