@@ -1948,7 +1948,7 @@ const VRF_COLS = [['new', 'New enquiry'], ['picked', 'Picked – review'], ['pre
 const VRF_LBL = Object.fromEntries([...VRF_COLS, ['closed', 'Closed'], ['lost', 'Lost'], ['on_hold', 'On hold']]);
 const VRF_FROM = { channel_partner: 'Channel partner', consultant: 'Consultant', architect: 'Architect', end_user: 'End user' };
 const VRF_SCOPE = { supply: 'Supply only', supply_install: 'Supply + installation' };
-const VRF_FILE = { input: 'Enquiry file', quote: 'Quote', boq: 'Final BOQ', drawings: 'Drawings', cad: 'CAD file', other: 'Other' };
+const VRF_FILE = { input: 'Enquiry file', quote: 'Quote', boq: 'Final BOQ', drawings: 'Drawings', cad: 'CAD file', make_list: 'Make list', other: 'Other' };
 const vrfDesign = () => can('vrf.design') || can('vrf.head') || ['admin', 'head'].includes(ME?.role);
 const vrfHead = () => can('vrf.head') || ['admin', 'head'].includes(ME?.role);
 /* quote timer: counts office hours only (Settings → duty hours); green, then amber, then red */
@@ -2283,7 +2283,7 @@ async function vrfOpen(id, keepTab) {
     <div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.2fr);gap:16px">
       <div><div class="kv" style="display:grid;grid-template-columns:130px 1fr;gap:6px 10px;font-size:13px">${kv.map(([k, x]) => `<div class="muted">${k}</div><div>${x}</div>`).join('')}</div>
         <h4 style="font-size:13px;margin:14px 0 6px">Files</h4>${fileRows.length ? tbl(['Type', 'File', 'By', 'When', ''], fileRows) : '<div class="muted" style="font-size:12.5px">No files yet.</div>'}
-        <div class="toolbar" style="margin-top:6px;flex-wrap:wrap"><select class="inp" id="vfKind">${Object.entries(VRF_FILE).filter(([k]) => vrfDesign() || ['input', 'other'].includes(k)).map(([k, l]) => `<option value="${k}" ${v.status === 'won_docs' && k === 'boq' ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="file" id="vfAdd" multiple><button class="btn sm sec" onclick="vrfAddFiles()">Upload</button></div>
+        <div class="toolbar" style="margin-top:6px;flex-wrap:wrap"><select class="inp" id="vfKind">${Object.entries(VRF_FILE).filter(([k]) => vrfDesign() || ['input', 'make_list', 'other'].includes(k)).map(([k, l]) => `<option value="${k}" ${v.status === 'won_docs' && k === 'boq' ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="file" id="vfAdd" multiple><button class="btn sm sec" onclick="vrfAddFiles()">Upload</button></div>
         ${v.status === 'won_docs' ? `<div class="hint">Final documents: ${docsNeed.map(k => (files || []).some(f => f.kind === k) ? `<span class="vrf-chip vrf-g">✓ ${VRF_FILE[k]}</span>` : `<span class="vrf-chip vrf-r">${VRF_FILE[k]} missing</span>`).join('')}<br>The project closes on its own when all are uploaded.</div>` : ''}
         ${revRows.length ? `<h4 style="font-size:13px;margin:14px 0 6px">Quotes & revisions</h4>${tbl(['Rev', 'What changed', 'Promised', 'Delivered', 'Value'], revRows)}` : ''}
       </div>
