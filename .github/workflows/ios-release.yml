@@ -93,7 +93,27 @@ jobs:
           # Google Maps key for the iPhone app
           MAPS_KEY=$(grep -o 'AIza[0-9A-Za-z_-]*' ../ios-setup.sh | head -1)
           test -n "$MAPS_KEY"
-          MAPS_KEY="$MAPS_KEY" perl -0pi -e 's/import Flutter\n/import Flutter\nimport GoogleMaps\n/; s/(\s*)(GeneratedPluginRegistrant\.register)/$1GMSServices.provideAPIKey("$ENV{MAPS_KEY}")$1$2/' ios/Runner/AppDelegate.swift
+          # Start-up the classic way: plugins are registered while the app is still launching.
+          # The newer "scene" start-up registers them too late for Firebase push, which then never gets Apple's push token.
+          echo "--- AppDelegate as generated ---"; cat ios/Runner/AppDelegate.swift
+          cat > ios/Runner/AppDelegate.swift <<APP
+          import Flutter
+          import UIKit
+          import GoogleMaps
+
+          @main
+          @objc class AppDelegate: FlutterAppDelegate {
+            override func application(
+              _ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+            ) -> Bool {
+              GMSServices.provideAPIKey("${MAPS_KEY}")
+              GeneratedPluginRegistrant.register(with: self)
+              return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+            }
+          }
+          APP
+          pl "Delete :UIApplicationSceneManifest" 2>/dev/null || true
           grep -c "GMSServices.provideAPIKey" ios/Runner/AppDelegate.swift
           # app icon from the BNE logo (Apple does not accept transparent icons)
           python3 - <<'PY'
@@ -140,7 +160,11 @@ jobs:
           xcode-project use-profiles
       - name: Build the signed app
         working-directory: app
-        run: flutter build ipa --release --build-name=1.0 --build-number=${BUILD_NO} --dart-define=BUILD_NO=${BUILD_NO} --export-options-plist="$HOME/export_options.plist"
+        run: |
+          flutter build ipa --release --build-name=1.0 --build-number=${BUILD_NO} --dart-define=BUILD_NO=${BUILD_NO} --export-options-plist="$HOME/export_options.plist"
+          # the signed app must carry the push and bneone.com link permissions
+          codesign -d --entitlements - build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app 2>/dev/null | tee /tmp/ent.txt | grep -a -A1 "aps-environment\|associated-domains" || true
+          grep -a -q "aps-environment" /tmp/ent.txt
       - name: Upload to TestFlight
         working-directory: app
         run: |
