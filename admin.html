@@ -353,11 +353,11 @@
 .sidebar .testmode select { width:100%; font:inherit; font-size:13px; font-weight:600; padding:7px 8px; border-radius:8px; border:1px solid rgba(245,158,11,.6); background:rgba(255,255,255,.08); color:#FCD34D; cursor:pointer; }
 .sidebar .testmode select option { color:#0F172A; background:#fff; }
 @media screen and (max-width:600px) {
-  .topbar { padding:10px 14px; gap:10px; }
-  .topbar h2 { font-size:17px; }
-  #branchFilter { max-width:132px !important; }
-  .tl-long { display:none; } .tl-short { display:inline; }
-  #topAddLead { padding:9px 12px; }
+  .topbar { padding:10px 12px; gap:8px; }
+  .topbar h2 { font-size:16px; }
+  #branchFilter { max-width:112px !important; padding-left:10px; }
+  .tl-long, .tl-short { display:none; }
+  #topAddLead { padding:8px 13px; font-size:17px; line-height:1.15; }
   .cards, .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
   .card { padding:12px; gap:10px; border-radius:14px; }
   .card .ico { width:34px; height:34px; border-radius:10px; font-size:16px; }
@@ -386,6 +386,35 @@
   .uxtabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
   .uxtabs button { flex:none; white-space:nowrap; }
 }
+#leadViewBg [data-lt] { display:none; }
+#leadViewBg[data-cur="summary"] [data-lt="summary"], #leadViewBg[data-cur="deals"] [data-lt="deals"], #leadViewBg[data-cur="files"] [data-lt="files"], #leadViewBg[data-cur="activity"] [data-lt="activity"] { display:block; }
+#lvTabs span:not(:empty) { margin-left:6px; font-size:11.5px; font-weight:700; background:rgba(100,116,139,.16); border-radius:9px; padding:1px 7px; }
+#lvTabs button[aria-selected="true"] span { background:rgba(255,255,255,.25); }
+@media screen and (min-width:1001px) {   /* wide screen: activity stays beside the tabs */
+  #leadViewBg [data-lt="activity"] { display:block; }
+  #lvTabs [data-t="activity"] { display:none; }
+  #leadViewBg[data-cur="activity"] [data-lt="summary"] { display:block; }
+}
+#jumpBtn { display:inline-flex; align-items:center; gap:8px; font:inherit; font-size:13px; color:var(--muted); background:#fff; border:1px solid var(--border); border-radius:10px; padding:8px 10px; cursor:pointer; }
+#jumpBtn:hover { border-color:#CBD5E1; color:var(--text); }
+#jumpBtn svg { width:16px; height:16px; flex:none; }
+#jumpBtn kbd { font:inherit; font-size:11.5px; font-weight:600; border:1px solid var(--border); border-radius:6px; padding:1px 6px; background:#F8FAFC; }
+#jumpBg { position:fixed; inset:0; z-index:390; background:rgba(15,23,42,.45); display:none; align-items:flex-start; justify-content:center; padding:10vh 16px 16px; }
+#jumpBg.show { display:flex; }
+#jumpBox { width:100%; max-width:560px; background:#fff; border-radius:16px; box-shadow:0 24px 60px rgba(15,23,42,.35); overflow:hidden; display:flex; flex-direction:column; max-height:76vh; }
+#jumpQ { font:inherit; font-size:16px; border:none; border-bottom:1px solid var(--border); padding:16px 18px; outline:none; width:100%; }
+#jumpList { overflow-y:auto; padding:6px; }
+#jumpList .jg { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:10px 12px 4px; }
+#jumpList button { display:flex; align-items:baseline; gap:10px; width:100%; text-align:left; font:inherit; font-size:14px; color:var(--text); background:none; border:none; border-radius:10px; padding:10px 12px; cursor:pointer; }
+#jumpList button small { color:var(--muted); font-size:12.5px; margin-left:auto; flex:none; }
+#jumpList button span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#jumpList button.on, #jumpList button:hover { background:#EEF6FA; }
+#jumpList .empty { padding:18px; }
+#jumpHint { font-size:12px; color:var(--muted); padding:8px 16px; border-top:1px solid var(--border); }
+@media screen and (max-width:600px) { #jumpBtn span, #jumpBtn kbd { display:none; } #jumpBtn { padding:9px; } #jumpBg { padding-top:16px; } #jumpHint { display:none; } }
+.custf { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+.custf button { font:inherit; font-size:12.5px; font-weight:600; color:var(--muted); background:#fff; border:1px solid var(--border); border-radius:999px; padding:6px 12px; cursor:pointer; }
+.custf button[aria-pressed="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
 .uxcols { display:flex; justify-content:flex-end; margin:0 0 8px; }
 .uxcols button { font:inherit; font-size:12.5px; font-weight:600; color:var(--brand); background:none; border:none; cursor:pointer; padding:6px 4px; }
 .uxcols button:hover { text-decoration:underline; }
@@ -504,6 +533,7 @@
     <div class="topbar">
       <button class="hamb" onclick="toggleSidebar()" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
       <h2 id="pageTitle">Overview</h2>
+      <button type="button" id="jumpBtn" onclick="jumpOpen()" aria-label="Search pages, leads, customers and deals" title="Search (Ctrl + K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
       <select id="branchFilter" onchange="setBranchFilter(this.value)" style="display:none;max-width:200px" title="Show one branch"></select>
       <button class="btn" id="topAddLead" onclick="openLeadForm()" style="display:none" aria-label="New lead">+ <span class="tl-long">New lead</span><span class="tl-short">Lead</span></button>
     </div>
@@ -1387,32 +1417,44 @@
   </div>
 </div>
 
-<div class="modal-bg" id="leadViewBg" onclick="if(event.target===this)closeModal('leadViewBg')">
+<div class="modal-bg" id="leadViewBg" data-cur="summary" onclick="if(event.target===this)closeModal('leadViewBg')">
   <div class="modal" style="max-width:900px">
     <div class="mh"><h3 id="lvTitle">Lead</h3><span id="lvChip"></span><button class="btn sec sm" onclick="editLead()">Edit</button><button class="xbtn" onclick="closeModal('leadViewBg')">×</button></div>
     <div class="mb">
+      <div class="uxtabs" id="lvTabs" role="tablist">
+        <button type="button" role="tab" data-t="summary" onclick="lvTab('summary')">Summary</button>
+        <button type="button" role="tab" data-t="deals" onclick="lvTab('deals')">Deals<span id="lvTabDeals"></span></button>
+        <button type="button" role="tab" data-t="files" onclick="lvTab('files')">Card &amp; photos<span id="lvTabFiles"></span></button>
+        <button type="button" role="tab" data-t="activity" onclick="lvTab('activity')">Activity</button>
+      </div>
       <div class="grid2">
         <div>
-          <div class="kv" id="lvKv"></div>
-          <div style="margin-top:18px">
-            <h4 style="font-size:13px;margin-bottom:8px">Update</h4>
-            <div class="toolbar" style="margin-bottom:8px">
-              <select id="lvStatus" onchange="lvStatusChanged()"><option value="new">New</option><option value="contacted">Contacted</option><option value="visit_scheduled">Visit scheduled</option><option value="visited">Visited</option><option value="converted">In pipeline</option><option value="dropped">Dropped</option></select>
-              <select id="lvDrop" style="display:none"></select>
-              <select id="lvAssign"></select>
-              <button class="btn sm" onclick="saveLeadUpdate()">Save</button>
+          <div data-lt="summary">
+            <div class="kv" id="lvKv"></div>
+            <div style="margin-top:18px">
+              <h4 style="font-size:13px;margin-bottom:8px">Update</h4>
+              <div class="toolbar" style="margin-bottom:8px">
+                <select id="lvStatus" onchange="lvStatusChanged()"><option value="new">New</option><option value="contacted">Contacted</option><option value="visit_scheduled">Visit scheduled</option><option value="visited">Visited</option><option value="converted">In pipeline</option><option value="dropped">Dropped</option></select>
+                <select id="lvDrop" style="display:none"></select>
+                <select id="lvAssign"></select>
+                <button class="btn sm" onclick="saveLeadUpdate()">Save</button>
+              </div>
+              <div class="toolbar"><input id="lvNote" placeholder="Add a note or call summary…" style="flex:1" onkeydown="if(event.key==='Enter')addLeadNote()"><button class="btn sec sm" onclick="addLeadNote()">Add note</button></div>
+              <div id="lvMsg"></div>
             </div>
-            <div class="toolbar"><input id="lvNote" placeholder="Add a note or call summary…" style="flex:1" onkeydown="if(event.key==='Enter')addLeadNote()"><button class="btn sec sm" onclick="addLeadNote()">Add note</button></div>
-            <div id="lvMsg"></div>
-            <div style="display:flex;align-items:center;margin:18px 0 6px"><h4 style="font-size:13px;flex:1">Deals</h4><button class="btn sm" onclick="openOppForm(null,{lead_id:_lv.id})" data-roles="admin,head,manager,coordinator,telecaller,sales">+ Create deal</button></div>
+          </div>
+          <div data-lt="deals">
+            <div style="display:flex;align-items:center;margin:0 0 6px"><h4 style="font-size:13px;flex:1">Deals</h4><button class="btn sm" onclick="openOppForm(null,{lead_id:_lv.id})" data-roles="admin,head,manager,coordinator,telecaller,sales">+ Create deal</button></div>
             <div id="lvDeals"></div>
           </div>
+          <div data-lt="files">
+            <h4 style="font-size:13px;margin-bottom:8px">Visiting card &amp; photos</h4>
+            <div class="thumbs" id="lvPhotos"></div>
+            <div style="margin-top:8px"><input type="file" id="lvUpload" accept="image/*"> <select id="lvUpKind"><option value="card_front">Card front</option><option value="card_back">Card back</option><option value="site">Site</option><option value="drawing">Drawing</option><option value="other">Other</option></select> <button class="btn sec sm" onclick="uploadLeadPhoto()">Upload</button></div>
+          </div>
         </div>
-        <div>
-          <h4 style="font-size:13px;margin-bottom:8px">Visiting card &amp; photos</h4>
-          <div class="thumbs" id="lvPhotos"></div>
-          <div style="margin-top:8px"><input type="file" id="lvUpload" accept="image/*"> <select id="lvUpKind"><option value="card_front">Card front</option><option value="card_back">Card back</option><option value="site">Site</option><option value="drawing">Drawing</option><option value="other">Other</option></select> <button class="btn sec sm" onclick="uploadLeadPhoto()">Upload</button></div>
-          <h4 style="font-size:13px;margin:18px 0 8px">Activity</h4>
+        <div data-lt="activity">
+          <h4 style="font-size:13px;margin:0 0 8px">Activity</h4>
           <div class="timeline" id="lvTimeline"></div>
         </div>
       </div>
@@ -8483,6 +8525,93 @@ function uxTablesWatch() {
     try { uxTable(id); } catch (_) {}
   }
 }
+/* lead panel: Summary / Deals / Card & photos as tabs (Activity is a tab on a phone, a side column on a wide screen) */
+function lvTab(key) {
+  const bg = document.getElementById('leadViewBg'); if (!bg) return; bg.dataset.cur = key;
+  const sel = key === 'activity' && matchMedia('(min-width:1001px)').matches ? 'summary' : key;
+  document.querySelectorAll('#lvTabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === sel)));
+}
+function lvTabCounts() {
+  const n = (id, q) => { const el = document.getElementById(id); return el ? el.querySelectorAll(q).length : 0; };
+  const set = (id, c) => { const el = document.getElementById(id); if (el) el.textContent = c ? String(c) : ''; };
+  set('lvTabDeals', n('lvDeals', '[onclick*="openOpp("]')); set('lvTabFiles', n('lvPhotos', 'img'));
+}
+(function () {
+  for (const id of ['lvDeals', 'lvPhotos']) { const el = document.getElementById(id); if (el) new MutationObserver(lvTabCounts).observe(el, { childList: true, subtree: true }); }
+  const t = document.getElementById('lvTitle'); let last = null;   // a different lead was opened: start on Summary again
+  if (t) new MutationObserver(() => { if (t.textContent !== last) { last = t.textContent; lvTab('summary'); } }).observe(t, { childList: true, characterData: true, subtree: true });
+  lvTab('summary');
+})();
+/* customer panel: filter the long timeline, and show it 30 entries at a time */
+const CUSTF = [['', 'All'], ['visit', 'Visits'], ['lead', 'Leads'], ['deal', 'Deals'], ['other', 'Other']];
+let _custF = '', _custMax = 30;
+function custTlApply() {
+  const tl = document.querySelector('#custBody .tl'); if (!tl) return;
+  const known = ['visit', 'lead', 'deal'], kindOf = el => known.find(k => el.classList.contains(k)) || 'other';
+  let shown = 0, match = 0;
+  tl.querySelectorAll(':scope > .ti').forEach(el => { const ok = !_custF || kindOf(el) === _custF; if (ok) match++; const vis = ok && shown < _custMax; if (vis) shown++; el.style.display = vis ? '' : 'none'; });
+  const bar = document.getElementById('custF'); if (bar) bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === _custF)));
+  const more = document.getElementById('custMore'); if (more) { more.style.display = match > shown ? '' : 'none'; more.textContent = `Show ${Math.min(30, match - shown)} more (${match - shown} left)`; }
+  const none = document.getElementById('custNone'); if (none) none.style.display = match ? 'none' : '';
+}
+function custTlSetup() {
+  const tl = document.querySelector('#custBody .tl'); if (!tl || document.getElementById('custF')) return;
+  _custF = ''; _custMax = 30;
+  const kinds = new Set([...tl.querySelectorAll(':scope > .ti')].map(el => ['visit', 'lead', 'deal'].find(k => el.classList.contains(k)) || 'other'));
+  const bar = document.createElement('div'); bar.className = 'custf'; bar.id = 'custF';
+  bar.innerHTML = CUSTF.filter(([k]) => !k || kinds.has(k)).map(([k, l]) => `<button type="button" data-k="${k}" onclick="_custF='${k}';_custMax=30;custTlApply()">${l}</button>`).join('');
+  tl.before(bar);
+  tl.insertAdjacentHTML('afterend', '<div class="empty" id="custNone" style="display:none">Nothing of this kind yet.</div><div style="text-align:center;margin-top:10px"><button type="button" class="btn sec sm" id="custMore" onclick="_custMax+=30;custTlApply()"></button></div>');
+  custTlApply();
+}
+(function () { const el = document.getElementById('custBody'); if (el) new MutationObserver(() => { try { custTlSetup(); } catch (e) { console.warn('customer timeline', e); } }).observe(el, { childList: true }); })();
+/* search-and-jump: type a page, lead, customer or deal name and go straight there (Ctrl + K or /) */
+let _jumpItems = [], _jumpAt = 0, _jumpPrev = null;
+function jumpOpen() {
+  if (!_navReady) return;
+  let bg = document.getElementById('jumpBg');
+  if (!bg) {
+    bg = document.createElement('div'); bg.id = 'jumpBg';
+    bg.innerHTML = '<div id="jumpBox" role="dialog" aria-modal="true" aria-label="Search"><input id="jumpQ" type="search" autocomplete="off" placeholder="Search pages, leads, customers, deals…" aria-label="Search"><div id="jumpList" role="listbox"></div><div id="jumpHint">↑ ↓ to move · Enter to open · Esc to close</div></div>';
+    bg.addEventListener('mousedown', e => { if (e.target === bg) jumpClose(); });
+    document.body.appendChild(bg);
+    const q = bg.querySelector('#jumpQ');
+    q.addEventListener('input', jumpRender);
+    q.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (_jumpItems.length) { _jumpAt = (_jumpAt + (e.key === 'ArrowDown' ? 1 : -1) + _jumpItems.length) % _jumpItems.length; jumpMark(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); jumpGo(_jumpAt); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); jumpClose(); }
+    });
+  }
+  _jumpPrev = document.activeElement; toggleSidebar(false);
+  bg.classList.add('show'); const q = document.getElementById('jumpQ'); q.value = ''; jumpRender(); q.focus();
+}
+function jumpClose() { const bg = document.getElementById('jumpBg'); if (bg) bg.classList.remove('show'); try { _jumpPrev?.focus?.(); } catch (_) {} }
+function jumpRender() {
+  const q = document.getElementById('jumpQ').value.trim().toLowerCase(), hit = (...f) => f.some(x => x && String(x).toLowerCase().includes(q));
+  const groups = [];
+  const pages = [...document.querySelectorAll('.sidebar nav button[data-v]')].filter(b => b.style.display !== 'none').map(b => {
+    const label = (b.querySelector('span')?.textContent || b.textContent).trim(), g = b.closest('.navsec')?.dataset.g, gl = (typeof NAV_GROUPS !== 'undefined' && (NAV_GROUPS.find(x => x[0] === g) || [])[1]) || '';
+    return { label, sub: gl, run: () => show(b.dataset.v) }; }).filter(p => !q || hit(p.label, p.sub));
+  groups.push(['Pages', q ? pages.slice(0, 8) : pages.slice(0, 6)]);
+  if (q.length >= 2) {
+    const L = (typeof cache !== 'undefined' && cache) || {}, nm = x => [x.name, x.company].filter(Boolean).join(' · ');
+    groups.push(['Leads', (L.leads || []).filter(l => hit(l.name, l.company, l.mobile)).slice(0, 5).map(l => ({ label: nm(l), sub: l.mobile || '', run: () => openLead(l.id) }))]);
+    groups.push(['Customers', (L.customers || []).filter(c => hit(c.name, c.company, c.mobile)).slice(0, 5).map(c => ({ label: nm(c), sub: c.mobile || '', run: () => openCustomer(c.id) }))]);
+    groups.push(['Deals', (L.orders || []).filter(o => hit(o.title, o.po_number, o.customers?.name, o.customers?.company, o.leads?.name, o.leads?.company)).slice(0, 5).map(o => ({ label: o.title || 'Deal', sub: o.customers?.company || o.customers?.name || o.leads?.company || o.leads?.name || '', run: () => openOpp(o.id) }))]);
+  }
+  _jumpItems = []; let html = '';
+  for (const [title, items] of groups) { if (!items.length) continue; html += `<div class="jg">${title}</div>`; for (const it of items) { html += `<button type="button" role="option" data-i="${_jumpItems.length}" onclick="jumpGo(${_jumpItems.length})"><span>${esc(it.label)}</span><small>${esc(it.sub || '')}</small></button>`; _jumpItems.push(it); } }
+  document.getElementById('jumpList').innerHTML = html || '<div class="empty">Nothing found. Try a name, company or mobile number.</div>';
+  _jumpAt = 0; jumpMark();
+}
+function jumpMark() { document.querySelectorAll('#jumpList button').forEach(b => { const on = Number(b.dataset.i) === _jumpAt; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); if (on) b.scrollIntoView({ block: 'nearest' }); }); }
+function jumpGo(i) { const it = _jumpItems[i]; if (!it) return; jumpClose(); try { it.run(); } catch (e) { console.warn('jump', e); } }
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('jumpBg')?.classList.contains('show') ? jumpClose() : jumpOpen(); }
+  else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.modal-bg.show, #uiDlgBg')) { e.preventDefault(); jumpOpen(); }
+});
 function ux2OnShow(v) { if (UX_TABS[v]) uxTabsBuild(v); uxTablesWatch(); }
 
 if (_rateTok) svcRatingPage(_rateTok); else if (_quoteTok) qtPublicPage(_quoteTok); else init();
