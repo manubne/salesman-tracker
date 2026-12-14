@@ -395,6 +395,8 @@
       <button data-v="vrf" id="vrfNav" style="display:none" onclick="show('vrf')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/></svg><span>VRF projects</span><span class="badge" id="vrfBadge" style="display:none"></span></button>
       <button data-v="quoteReqs" onclick="show('quoteReqs')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Quote requests</span><span class="badge" id="qrBadge" style="display:none"></span></button>
       <button data-v="pipeline" data-roles="admin,head,manager,coordinator,telecaller,sales" onclick="show('pipeline')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="7" rx="1"/></svg><span>Pipeline</span><span class="badge" id="stuckBadge" style="display:none"></span></button>
+      <button data-v="quotes" data-perm="quote.create,quote.view_all" onclick="show('quotes')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Quotations</span></button>
+      <button data-v="quoteSetup" data-perm="quote.master" onclick="show('quoteSetup')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Quotation setup</span></button>
       <button data-v="billing" data-roles="admin,head,manager,coordinator,telecaller,sales" onclick="show('billing')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-1 .7-3-2-3 2-3-2-3 2-3-2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg><span>Billing requests</span><span class="badge" id="brBadge" style="display:none"></span></button>
       <button data-v="payments" data-roles="admin,head,manager,sales" onclick="show('payments')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg><span>Payments</span><span class="badge" id="payBadge" style="display:none"></span></button>
       <button data-v="customers" data-roles="admin,head,manager,coordinator,telecaller,sales" onclick="show('customers')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg><span>Customers</span></button>
@@ -1884,6 +1886,7 @@ async function init() {
   custAccessLoad();
   navRegroup(); { const sec = document.querySelector('nav button.active')?.closest('.navsec'); if (sec) navSet(sec.dataset.g, true); }
   vrfDeepLink(); expDeepLink();
+  { const dv = new URLSearchParams(location.search).get('view'), need = { quotes: ['quote.create', 'quote.view_all'], quoteSetup: ['quote.master'], installs: ['inst.view', 'inst.manage'] }[dv]; if (need && need.some(can)) show(dv); }
   setTimeout(navDots, 2500);
 }
 
@@ -2590,7 +2593,7 @@ function softErr(what, e) { console.warn(what, e); if (_softSeen[what]) return; 
 
 const NAV_GROUPS = [
   ['home', 'Home', ['overview', 'approvals']],
-  ['sales', 'Sales', ['leads', 'pipeline', 'quoteReqs', 'vrf', 'customers', 'followups', 'reqs', 'stock', 'billing', 'payments']],
+  ['sales', 'Sales', ['leads', 'pipeline', 'quoteReqs', 'quotes', 'quoteSetup', 'vrf', 'customers', 'followups', 'reqs', 'stock', 'billing', 'payments']],
   ['field', 'Field team', ['visits', 'photos', 'mapv', 'travel', 'attendance']],
   ['service', 'Service', ['svcTickets', 'installs', 'svcOdoo', 'svcBoard', 'svcTechs', '#svcMapNav', 'svcWarranty', 'svcComm', 'svcBilling', 'svcAmc', 'svcReports']],
   ['reports', 'Reports', ['analytics', 'reports', 'incentives', 'adoption', 'actlog']],
