@@ -406,8 +406,9 @@
       <button data-v="reports" data-roles="admin,head,manager" onclick="show('reports')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg><span>Reports &amp; targets</span></button>
       <button data-v="incentives" data-roles="admin,head,manager" onclick="show('incentives')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.48 12.89L17 22l-5-3-5 3 1.52-9.11"/></svg><span>Incentives &amp; scorecards</span></button>
 
-      <div class="navlabel" data-perm="svc.ticket.view_all,svc.job.view_all,svc.amc.view,svc.reports,svc.machine.manage">Service</div>
+      <div class="navlabel" data-perm="svc.ticket.view_all,svc.job.view_all,svc.amc.view,svc.reports,svc.machine.manage,inst.view,inst.manage">Service</div>
       <button data-v="svcTickets" data-perm="svc.ticket.view_all" onclick="show('svcTickets')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 010 6v2a2 2 0 002 2h14a2 2 0 002-2v-2a3 3 0 010-6V7a2 2 0 00-2-2H5a2 2 0 00-2 2z"/><line x1="13" y1="5" x2="13" y2="19"/></svg><span>Service jobs</span><span class="badge" id="svcBadge" style="display:none"></span></button>
+      <button data-v="installs" data-perm="inst.view,inst.manage" onclick="show('installs')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg><span>Installations</span><span class="badge" id="insBadge" style="display:none"></span></button>
       <button data-v="svcOdoo" data-perm="svc.ticket.view_all" onclick="show('svcOdoo')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg><span>Odoo tickets</span></button>
       <button data-v="svcBoard" data-perm="svc.job.assign" onclick="show('svcBoard')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/></svg><span>Dispatch board</span></button>
       <button data-v="svcTechs" data-perm="svc.job.assign,svc.tracking.view,svc.job.view_all" onclick="show('svcTechs')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2-2z"/></svg><span>Technicians</span></button>
@@ -930,6 +931,15 @@
       <div class="panel"><h2>Technicians <span class="sub">who is free, who is on a job, hours worked today</span></h2><div class="toolbar"><button class="btn sec" onclick="loadSvcTechs()">Refresh</button></div><div id="svcTechTbl"></div>
         <p class="hint">A technician shows as Free after tapping “Start day” in the app. Their routes and km are on the Live map &amp; routes page, same as the sales team.</p></div>
     </div>
+    <div id="installs" class="view">
+      <div class="cards" id="insCards"></div>
+      <div class="panel"><h2>Installations <span class="sub">won deals marked “With installation” arrive here on their own, with the machines and installation items of the quotation</span></h2>
+        <div class="toolbar"><input id="insQ" placeholder="Search job, customer, PO, person…" oninput="renderInstalls()" style="min-width:240px">
+          <select id="insF" onchange="renderInstalls()"><option value="open">Open jobs</option><option value="">All jobs</option><option value="new">New</option><option value="planned">Planned</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><span style="flex:1"></span>
+          <button class="btn" data-perm="inst.manage" onclick="insNew()">+ New job</button></div>
+        <p class="hint" id="insCfg"></p>
+        <div id="insTbl"></div></div>
+    </div>
     <div id="svcMachines" class="view">
       <div class="panel"><h2>Machines &amp; warranty <span class="sub">added automatically when a deal is won; warranty starts on installation</span></h2>
         <div class="toolbar"><input id="svcMQ" placeholder="Search model, serial, customer…" oninput="renderSvcMachines()" style="min-width:240px">
@@ -1254,6 +1264,9 @@
 <div class="modal-bg" id="svcBg" onclick="if(event.target===this)closeModal('svcBg')">
   <div class="modal" style="max-width:920px"><div class="mb" id="svcBody"></div></div>
 </div>
+<div class="modal-bg" id="insBg" onclick="if(event.target===this)closeModal('insBg')">
+  <div class="modal" style="max-width:980px"><div class="mb" id="insBody"></div></div>
+</div>
 <div class="modal-bg" id="qtPickBg" onclick="if(event.target===this)closeModal('qtPickBg')">
   <div class="modal" style="max-width:820px"><div class="mb" id="qtPickBody"></div></div>
 </div>
@@ -1376,6 +1389,7 @@
           <div id="ovActions" style="margin-top:18px"></div>
           <div id="ovPayments"></div>
           <div id="ovInvoices"></div>
+          <div id="ovInstall"></div>
           <div id="ovBilling"></div>
           <div class="toolbar" style="margin-top:10px"><input id="ovNote" placeholder="Add a note…" style="flex:1" onkeydown="if(event.key==='Enter')addOppNote()"><button class="btn sec sm" onclick="addOppNote()">Add note</button></div>
           <div id="ovMsg"></div>
@@ -1408,6 +1422,7 @@
         <div class="field"><label>Committed delivery date</label><input id="wnDelivery" type="date"></div>
         <div class="field"><label id="wnPoFileLbl">PO copy</label><input type="file" id="wnPoFile" accept="image/*,application/pdf" multiple onchange="wnFilesPicked()"><p class="hint" id="wnPoPick"></p><p class="hint" id="wnPoHave"></p></div>
         <div class="field"><label id="wnPayFileLbl">Payment proof</label><input type="file" id="wnPayFile" accept="image/*,application/pdf" multiple onchange="wnFilesPicked()"><p class="hint" id="wnPayPick"></p><p class="hint" id="wnPayHave"></p></div>
+        <div class="field"><label>Installation by us? *</label><select id="wnInst"><option value="">— choose —</option><option value="yes">With installation – send to the installation team</option><option value="no">Supply only</option></select></div>
         <div class="field full"><label>Notes</label><input id="wnNotes"></div>
       </div>
       <div class="err" id="wnErr"></div>
@@ -1827,7 +1842,7 @@ async function init() {
   document.getElementById('svcMapNav').style.display = svcOnlyTrack() ? '' : 'none';
   document.getElementById('mapTeam').style.display = isManager() ? '' : 'none';
   if (svcOnlyTrack()) document.querySelectorAll('#mapMode button').forEach(b => { if (b.dataset.m === 'visits') b.style.display = 'none'; else if (b.dataset.m === 'live') b.textContent = 'Live technicians'; });
-  svcBadge(); qrSubscribe(); sbBadge();
+  svcBadge(); insBadge(); qrSubscribe(); sbBadge();
   document.getElementById('vrfNav').style.display = (isStaff() || isSalesRole() || vrfDesk) ? '' : 'none';
   if (isStaff() || isSalesRole() || vrfDesk) vrfSubscribe();
   expBadge();
@@ -1924,6 +1939,7 @@ function show(v) {
   if (v === 'quoteReqs') loadQuoteReqs();
   if (v === 'quotes') loadQuotes();
   if (v === 'quoteSetup') loadQtSetup();
+  if (v === 'installs') loadInstalls();
 }
 
 // ---------- settings ----------
@@ -2576,7 +2592,7 @@ const NAV_GROUPS = [
   ['home', 'Home', ['overview', 'approvals']],
   ['sales', 'Sales', ['leads', 'pipeline', 'quoteReqs', 'vrf', 'customers', 'followups', 'reqs', 'stock', 'billing', 'payments']],
   ['field', 'Field team', ['visits', 'photos', 'mapv', 'travel', 'attendance']],
-  ['service', 'Service', ['svcTickets', 'svcOdoo', 'svcBoard', 'svcTechs', '#svcMapNav', 'svcWarranty', 'svcComm', 'svcBilling', 'svcAmc', 'svcReports']],
+  ['service', 'Service', ['svcTickets', 'installs', 'svcOdoo', 'svcBoard', 'svcTechs', '#svcMapNav', 'svcWarranty', 'svcComm', 'svcBilling', 'svcAmc', 'svcReports']],
   ['reports', 'Reports', ['analytics', 'reports', 'incentives', 'adoption', 'actlog']],
   ['people', 'Expenses & people', ['expenses', 'team']],
   ['admin', 'Admin', ['smslog', 'salesreports', 'oem', 'settings']],
@@ -4434,6 +4450,7 @@ async function openOpp(id) {
   loadOppBilling(o.id);
   loadOppPayments(o.id);
   loadOppInvoices(o);
+  loadOppInstall(o);
 }
 /* ---------- Odoo invoices on a won deal ---------- */
 const ODOO_PAY = { paid: 'Paid', in_payment: 'Payment in process', partial: 'Part paid', not_paid: 'Not paid', reversed: 'Reversed' };
@@ -4583,7 +4600,7 @@ async function openWon(id) {
   const r = S('won_rules', {}), poReq = r.po_copy_required !== false, payReq = !!r.payment_proof_required, advReq = !!r.advance_required;
   document.getElementById('wnFor').innerHTML = `<b>${esc(partyName(o))}</b> — ${esc(o.title || o.order_categories?.name || 'Deal')}`;
   const v = (i, x) => document.getElementById(i).value = x ?? '';
-  v('wnPo', ''); v('wnPoDate', todayStr()); v('wnValue', o.quote_total ?? o.est_value); v('wnAdv', ''); v('wnRef', ''); v('wnTerms', ''); v('wnDelivery', ''); v('wnNotes', '');
+  v('wnPo', ''); v('wnPoDate', todayStr()); v('wnValue', o.quote_total ?? o.est_value); v('wnAdv', ''); v('wnRef', ''); v('wnTerms', ''); v('wnDelivery', ''); v('wnNotes', ''); v('wnInst', o.with_installation ? 'yes' : '');
   document.getElementById('wnMode').innerHTML = '<option value="">—</option>' + (r.payment_modes || ['NEFT / RTGS', 'Cheque', 'UPI', 'Cash', 'Credit (no advance)']).map(m => `<option>${esc(m)}</option>`).join('');
   document.getElementById('wnPoFileLbl').textContent = 'PO copy' + (poReq ? ' *' : ' (optional)');
   document.getElementById('wnPayFileLbl').textContent = 'Payment proof' + (payReq ? ' *' : ' (optional)');
@@ -4610,6 +4627,7 @@ async function saveWon() {
   const val = Number(g('wnValue').replace(/,/g, '')); if (!(val > 0)) return err('Order value is required');
   if (r.po_copy_required !== false && !poF && !o._have.po) return err('Attach the PO copy');
   if (r.payment_proof_required && !payF && !o._have.payment) return err('Attach the payment proof');
+  if (!g('wnInst')) return err('Choose whether this order is with installation or supply only');
   const btn = document.getElementById('wnSave'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
     for (const f of poFs) await uploadMedia(f, 'order', o.id, 'po');
@@ -4618,6 +4636,7 @@ async function saveWon() {
       p_advance: Number(g('wnAdv').replace(/,/g, '')) || 0, p_payment_mode: g('wnMode') || null, p_payment_ref: g('wnRef') || null,
       p_payment_terms: g('wnTerms') || null, p_delivery_date: g('wnDelivery') || null, p_notes: g('wnNotes') || null });
     if (error) throw error;
+    if (g('wnInst') === 'yes') { const r2 = await db.rpc('order_set_installation', { p_order_id: o.id, p_on: true }); if (r2.error) alert('The deal is marked Won, but it could not be sent to the installation team: ' + r2.error.message); else insBadge(); }
     closeModal('wonBg'); await loadPipeline(); loadCustomers(); openOpp(o.id);
   } catch (e) { err(e.message || String(e)); }
   finally { btn.disabled = false; btn.textContent = 'Confirm order — Mark Won'; }
@@ -6311,6 +6330,7 @@ const SVC_PERMS = [
   ['svc.machine.manage', 'Edit machines & warranty'], ['svc.amc.view', 'See AMC'], ['svc.amc.manage', 'Create / edit AMC'],
   ['svc.tracking.view', 'Live location of technicians'], ['svc.reports', 'Service reports'], ['svc.warranty.override', 'Approve warranty overrides'],
   ['svc.billing', 'Service bill requests (accounts)'],
+  ['inst.view', 'Installations: see all jobs'], ['inst.manage', 'Installations: assign, edit and close jobs'],
   ['quote.create', 'Quotations: create and send'], ['quote.view_all', 'Quotations: see everyone’s'], ['quote.master', 'Quotations: price list, brands, standard text'], ['quote.approve', 'Quotations: approve high discounts'], ['vrf.design', 'VRF design team: pick and prepare VRF quotes'], ['vrf.head', 'VRF design head: assign, move dates, see all'], ['exp.finance', 'Expenses: Finance – check, approve and pay claims'], ['exp.md', 'Expenses: MD – final approval'], ['exp.view_all', 'Expenses: see everyone’s claims and the analysis']];
 const SVC_ROLES = ['service_manager', 'manager', 'coordinator', 'telecaller', 'sales', 'quote', 'design_engineer', 'technician'];
 const svcW = s => String(s || '').replace(/_/g, ' ');
@@ -7651,7 +7671,7 @@ function qtTableHtml(t, ti, ro) {
   return `<div class="qtt"><div class="toolbar" style="margin:14px 0 6px"><b>${ti === 0 ? 'Equipment' : 'Installation / low side'}</b>
       <input class="inp" ${R} style="width:210px" placeholder="Table title (optional)" value="${esc(t.title || '')}" oninput="QT.cur.doc.tables[${ti}].title=this.value;QT.dirty=true">
       <label style="font-size:12.5px"><input type="checkbox" ${R} ${t.cap ? 'checked' : ''} onchange="QT.cur.doc.tables[${ti}].cap=this.checked;QT.dirty=true;qtRender()"> Capacity column instead of Unit</label><span style="flex:1"></span>
-      ${ro ? '' : `<button class="btn sec" onclick="qtPick(${ti})">+ From price list</button>${t.kind === 'lowside' || ti > 0 ? `<button class="btn sec" onclick="qtPickLow(${ti})">+ Standard items</button>` : ''}
+      ${ro ? '' : `<button class="btn sec" onclick="qtPick(${ti})">+ From price list</button><button class="btn sec" title="Pick from the Odoo product list – brings the name and model no." onclick="odPickQuote(${ti})">+ ${t.kind === 'lowside' || ti > 0 ? 'Services' : 'Machines'} from Odoo</button>${t.kind === 'lowside' || ti > 0 ? `<button class="btn sec" onclick="qtPickLow(${ti})">+ Standard items</button>` : ''}
         <button class="btn sec" onclick="qtAdd(${ti},'item')">+ Line</button><button class="btn sec" onclick="qtAdd(${ti},'head')">+ Heading</button><button class="btn sec" onclick="qtAdd(${ti},'text')">+ Text</button>
         <button class="btn sec" title="Number the rows 1, 1.1, 1.2 …" onclick="qtRenumber(${ti});qtRender()">Renumber</button>${ti > 0 ? `<button class="btn danger" onclick="qtDelTable(${ti})">Remove table</button>` : ''}`}</div>
     ${ro ? '' : `<div class="toolbar" style="margin:0 0 6px;font-size:12.5px"><span class="muted">Set discount for</span><select id="qbc_${ti}"><option value="">all price-list rows</option>${QT_CATS.map(c => `<option value="${c[0]}">${c[1]}s</option>`).join('')}</select><input id="qbd_${ti}" type="number" min="0" max="100" step="any" placeholder="%" style="width:80px"><button class="btn sec" onclick="qtBulkDisc(${ti})">Apply</button></div>`}
@@ -7720,7 +7740,7 @@ function qtPickAdd() {
   const rank = c => { const i = ['outdoor', 'indoor', 'accessory'].indexOf(c); return i < 0 ? 9 : i; };
   P.items.filter(p => P.sel[p.id] > 0).sort((a, b) => rank(a.category) - rank(b.category)).forEach(p => {
     const useMrp = p.mrp != null && (p.base_price == null || !vrf);
-    const r = { t: 'item', sno: '', desc: p.name + (p.model ? ' - ' + p.model : '') + (!t.cap && p.capacity ? '  ' + p.capacity : ''), cap: p.capacity || '', unit: p.unit || 'Nos', qty: P.sel[p.id], pid: p.id, cat: p.category,
+    const r = { t: 'item', sno: '', desc: p.name + (p.model ? ' - ' + p.model : '') + (!t.cap && p.capacity ? '  ' + p.capacity : ''), cap: p.capacity || '', name: p.name, model: p.model || '', unit: p.unit || 'Nos', qty: P.sel[p.id], pid: p.id, cat: p.category,
       base: useMrp ? Number(p.mrp) : (p.base_price != null ? Number(p.base_price) : null), mode: useMrp ? 'mrp' : (p.base_price != null ? 'disc' : ''), disc: useMrp ? null : (p.discount_pct != null ? Number(p.discount_pct) : 0), rate: null };
     r.rate = qtRateOf(r, qtGst());
     if (vrf && P.ti === 0 && QT_HEADS[p.category]) {
@@ -7814,6 +7834,219 @@ async function qtImportFile(inp) {
     ${p.excelTotal == null ? 'The Excel has no total row to compare with — please check the amounts.' : match ? `Total matches the Excel: <b>${rs(Math.round(c.total))}</b>.` : `<b style="color:#B45309">Total here is ${rs(Math.round(c.total))} but the Excel shows ${rs(Math.round(p.excelTotal))} — please check the rows.</b>`}
     ${p.brand ? '' : '<br>Brand was not recognised — choose it below.'}${p.warnings.map(w => '<br>' + esc(w)).join('')}<br>Check everything below, then press <b>Save</b>.` };
   await qtNew(p.type, p);
+}
+
+// ================= ODOO PRODUCT PICKER (machines with model no., installation services) + INSTALLATION MODULE =================
+async function odCat(body) {
+  const r = await db.functions.invoke('odoo-catalog', { body });
+  if (r.error) { try { const j = JSON.parse(await r.error.context.text()); return { error: j.error || 'Could not reach Odoo' }; } catch (_) { return { error: 'Could not reach Odoo. Try again.' }; } }
+  return r.data || { error: 'Unexpected reply' };
+}
+let OD = { kind: 'machine', sel: {}, items: [], seq: 0, t: null, onAdd: null };
+const odLabel = k => k === 'service' ? 'installation services' : 'machines';
+function odPick(kind, onAdd) {
+  OD = { kind, sel: {}, items: [], seq: 0, t: null, onAdd };
+  qtModal(`<h3 style="margin-bottom:10px">${kind === 'service' ? 'Installation services' : 'Machines'} from Odoo</h3>
+    <div class="toolbar"><input id="odQ" placeholder="${kind === 'service' ? 'Search service…' : 'Type the model no. or product name…'}" oninput="odTyped()" style="flex:1"></div>
+    <div id="odList" style="max-height:50vh;overflow:auto"><div class="empty">${kind === 'service' ? 'Loading…' : 'Type at least 2 letters or digits of the model.'}</div></div>
+    <div class="hint" id="odSel"></div>
+    <div style="text-align:right;margin-top:12px"><button class="btn sec" onclick="closeModal('qtPickBg')">Cancel</button> <button class="btn" onclick="odAdd()">Add</button></div>`);
+  setTimeout(() => { const x = document.getElementById('odQ'); if (x) x.focus(); }, 60);
+  if (kind === 'service') odSearch();
+}
+function odTyped() { clearTimeout(OD.t); OD.t = setTimeout(odSearch, 350); }
+async function odSearch() {
+  const el = document.getElementById('odList'), q = (document.getElementById('odQ').value || '').trim();
+  if (OD.kind === 'machine' && q.length < 2) { OD.items = []; el.innerHTML = '<div class="empty">Type at least 2 letters or digits of the model.</div>'; return; }
+  const my = ++OD.seq; el.innerHTML = '<div class="muted" style="padding:12px">Checking Odoo…</div>';
+  const r = await odCat({ action: 'search', kind: OD.kind, q }); if (my !== OD.seq || !document.getElementById('odList')) return;
+  if (r.error) { el.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+  if (r.category_missing) { el.innerHTML = `<div class="empty">Odoo has no product category called <b>${esc(r.category || '(not set)')}</b>.<br>Create it in Odoo and put your installation services under it, or change the name under <b>Installations → Odoo settings</b>.</div>`; return; }
+  OD.items = r.items || []; odRender();
+}
+function odRender() {
+  const el = document.getElementById('odList'); if (!el) return; const svc = OD.kind === 'service';
+  el.innerHTML = OD.items.length ? `<table><thead><tr><th>${svc ? 'Service' : 'Product'}</th>${svc ? '' : '<th>Model no.</th>'}<th>Unit</th><th style="width:90px">Qty</th></tr></thead><tbody>${OD.items.map((p, i) => `<tr><td><b>${esc(p.name)}</b>${p.category ? `<div class="muted" style="font-size:11.5px">${esc(p.category)}</div>` : ''}</td>${svc ? '' : `<td>${esc(p.model || '—')}</td>`}<td>${esc(p.unit || '')}</td>
+      <td><input type="number" min="0" step="any" class="inp" style="width:80px" placeholder="0" value="${OD.sel[p.id] ? OD.sel[p.id].qty : ''}" oninput="odQty(${i},this.value)"></td></tr>`).join('')}</tbody></table>` : `<div class="empty">Nothing found in Odoo.</div>`;
+  odSelInfo();
+}
+function odQty(i, v) { const p = OD.items[i], n = Number(v) || 0; if (!p) return; if (n > 0) OD.sel[p.id] = { ...p, qty: n }; else delete OD.sel[p.id]; odSelInfo(); }
+function odSelInfo() { const n = Object.keys(OD.sel).length, el = document.getElementById('odSel'); if (el) el.textContent = n ? `${n} selected – you can search again and add more before pressing Add.` : 'Enter a quantity against the items you want.'; }
+async function odAdd() {
+  const list = Object.values(OD.sel); if (!list.length) { qtToast('Enter a quantity against the items you want', true); return; }
+  const f = OD.onAdd; closeModal('qtPickBg'); if (f) await f(list, OD.kind);
+}
+// quotation builder: rows from Odoo carry the product name, model no. and Odoo id; the rate is typed (or comes from the price list)
+function odPickQuote(ti) {
+  const t = QT.cur.doc.tables[ti], kind = t.kind === 'lowside' || ti > 0 ? 'service' : 'machine';
+  odPick(kind, list => {
+    list.forEach(p => t.rows.push({ t: 'item', sno: '', desc: p.name + (p.model ? ' - ' + p.model : ''), name: p.name, model: p.model || '', oid: p.id, src: 'odoo', cap: '', unit: p.unit || 'Nos', qty: p.qty, rate: null }));
+    qtRenumber(ti); QT.dirty = true; qtRender(); qtToast(`${list.length} ${odLabel(kind)} added – enter the rate`);
+  });
+}
+
+// ---------- installations ----------
+let INS = { list: [], cur: null, items: [], f: 'open' };
+const INS_ST = { new: ['new', 'New'], planned: ['planned', 'Planned'], in_progress: ['open', 'In progress'], on_hold: ['pending', 'On hold'], completed: ['completed', 'Completed'], cancelled: ['dropped', 'Cancelled'] };
+const INS_SRC = { mark_won: 'Marked “with installation” when the deal was won', billing: 'From the billing request', manual: 'Added by hand' };
+const insChip = s => chip((INS_ST[s] || ['pending'])[0], (INS_ST[s] || [0, s])[1]);
+const insCanEdit = j => can('inst.manage') || (j && j.assigned_to === ME.id);
+async function insBadge() {
+  if (!(can('inst.view') || can('inst.manage'))) return;
+  const { count } = await db.from('installations').select('id', { count: 'exact', head: true }).eq('status', 'new');
+  const b = document.getElementById('insBadge'); if (b) { b.style.display = count ? '' : 'none'; b.textContent = count; }
+}
+async function loadInstalls() {
+  const { data, error } = await db.from('installations').select('*, installation_items(count)').order('created_at', { ascending: false }).limit(1000);
+  if (error) { document.getElementById('insTbl').innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
+  INS.list = data || []; renderInstalls(); insBadge();
+  const c = (S('installation', {}) || {}).odoo_service_category || '', el = document.getElementById('insCfg');
+  if (el) el.innerHTML = `Installation services are read from the Odoo product category <b>${esc(c || '(not set)')}</b>.${can('inst.manage') ? ` <a href="#" onclick="insSettings();return false">Odoo settings</a>` : ''}`;
+}
+function insSetF(f) { INS.f = f; document.getElementById('insF').value = f; renderInstalls(); }
+function renderInstalls() {
+  const L = INS.list, f = document.getElementById('insF').value, q = (document.getElementById('insQ').value || '').toLowerCase(), open = s => !['completed', 'cancelled'].includes(s);
+  const rows = L.filter(x => (!f || (f === 'open' ? open(x.status) : x.status === f)) && (!q || `${x.job_no} ${x.customer_name || ''} ${x.title || ''} ${x.po_number || ''} ${x.city || ''} ${uname(x.sales_person_id)} ${uname(x.assigned_to)}`.toLowerCase().includes(q)));
+  const today = todayStr();
+  document.getElementById('insCards').innerHTML =
+    kpi(L.filter(x => x.status === 'new').length, 'New – to be planned', 'orange', '🆕', "insSetF('new')") +
+    kpi(L.filter(x => x.status === 'planned').length, 'Planned', 'blue', '📅', "insSetF('planned')") +
+    kpi(L.filter(x => x.status === 'in_progress').length, 'In progress', 'purple', '🔧', "insSetF('in_progress')") +
+    kpi(L.filter(x => open(x.status) && x.planned_date && x.planned_date < today).length, 'Past the planned date', L.some(x => open(x.status) && x.planned_date && x.planned_date < today) ? 'red' : 'green', '!') +
+    kpi(L.filter(x => x.status === 'completed').length, 'Completed', 'green', '✓', "insSetF('completed')");
+  document.getElementById('insTbl').innerHTML = rows.length ? tbl(['Job', 'Received', 'Customer / site', 'Deal', 'Sales person', 'Line items', 'Planned', 'Assigned to', 'Status', ''],
+    rows.map(x => [`<b>${esc(x.job_no)}</b>${x.scope === 'piping_only' ? '<div class="muted" style="font-size:11.5px">piping only</div>' : ''}`, fmtDT(x.created_at),
+      `<b>${esc(x.customer_name || '—')}</b><div class="muted" style="font-size:11.5px">${esc([x.city, x.contact_mobile].filter(Boolean).join(' · '))}</div>`,
+      `${esc(x.title || '—')}${x.po_number ? `<div class="muted" style="font-size:11.5px">PO ${esc(x.po_number)}</div>` : ''}`, esc(x.sales_person_id ? uname(x.sales_person_id) : '—'),
+      (x.installation_items?.[0]?.count || 0) || '<span class="muted">none yet</span>',
+      x.planned_date ? `<span style="${open(x.status) && x.planned_date < today ? 'color:var(--red);font-weight:650' : ''}">${svcDate(x.planned_date)}</span>` : '<span class="muted">not set</span>',
+      esc(x.assigned_to ? uname(x.assigned_to) : '—'), insChip(x.status), `<button class="btn sm sec" onclick="insOpen('${x.id}')">Open</button>`]))
+    : `<div class="empty">${L.length ? 'No job matches this filter.' : 'No installation jobs yet. A job is created here on its own when a won deal is marked “With installation”, or when its billing request says installation is required.'}</div>`;
+}
+async function insOpen(id) {
+  const [j, it] = await Promise.all([db.from('installations').select('*').eq('id', id).maybeSingle(), db.from('installation_items').select('*').eq('installation_id', id).order('sort').order('created_at')]);
+  if (j.error || !j.data) { qtToast('Could not open this job', true); return; }
+  INS.cur = j.data; INS.items = it.data || []; insRender(); openModal('insBg');
+}
+function insRender() {
+  const j = INS.cur, ed = insCanEdit(j), R = ed ? '' : 'disabled';
+  const people = cache.users.filter(u => u.active && (['technician', 'service_manager', 'coordinator'].includes(u.role) || u.id === j.assigned_to)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  const line = (l, v) => v ? `<div style="margin-bottom:5px"><span class="muted">${l}:</span> ${v}</div>` : '';
+  const sec = kind => { const rows = INS.items.filter(i => i.kind === kind), svc = kind === 'service';
+    return `<div class="toolbar" style="margin:16px 0 6px"><b>${svc ? 'Installation services' : 'Machines'}</b><span class="muted">${rows.length ? rows.length + (rows.length > 1 ? ' lines' : ' line') : ''}</span><span style="flex:1"></span>
+      ${ed ? `<button class="btn sm sec" onclick="insOdoo('${kind}')">+ From Odoo</button><button class="btn sm sec" onclick="insManual('${kind}')">+ Type manually</button>` : ''}</div>
+      ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th>${svc ? 'Service' : 'Product'}</th>${svc ? '' : '<th style="width:190px">Model no.</th>'}<th style="width:90px">Unit</th><th style="width:90px">Qty</th><th style="width:74px">From</th><th style="width:56px">Done</th><th style="width:34px"></th></tr></thead><tbody>${rows.map(i => `<tr>
+        <td><input class="inp" ${R} style="width:100%" value="${esc(i.name)}" onchange="insItemSet('${i.id}','name',this.value)"></td>
+        ${svc ? '' : `<td><input class="inp" ${R} style="width:100%" value="${esc(i.model || '')}" placeholder="Model no." onchange="insItemSet('${i.id}','model',this.value)"></td>`}
+        <td><input class="inp" ${R} style="width:100%" value="${esc(i.unit || '')}" onchange="insItemSet('${i.id}','unit',this.value)"></td>
+        <td><input class="inp" ${R} type="number" min="0" step="any" style="width:100%" value="${i.qty ?? ''}" onchange="insItemSet('${i.id}','qty',this.value)"></td>
+        <td><span class="chip ${i.source === 'odoo' ? 'new' : i.source === 'quote' ? 'won' : 'pending'}">${i.source === 'odoo' ? 'Odoo' : i.source === 'quote' ? 'Quote' : 'Typed'}</span></td>
+        <td style="text-align:center"><input type="checkbox" ${R} ${i.done ? 'checked' : ''} onchange="insItemSet('${i.id}','done',this.checked)"></td>
+        <td>${ed ? `<a href="#" style="color:var(--red)" title="Remove" onclick="insItemDel('${i.id}');return false">×</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : `<div class="muted" style="font-size:12.5px">No ${svc ? 'services' : 'machines'} listed yet.${ed ? ' Pick them from Odoo or type them.' : ''}</div>`}
+      <div id="insAdd_${kind}"></div>`; };
+  document.getElementById('insBody').innerHTML = `<div class="toolbar" style="margin-bottom:10px"><h3 style="margin:0">${esc(j.job_no)} · ${esc(j.customer_name || 'Installation')}</h3>${insChip(j.status)}<span style="flex:1"></span><button class="xbtn" onclick="closeModal('insBg')">×</button></div>
+    <div class="qtg2" style="font-size:13.5px"><div>${line('Deal', esc(j.title || ''))}${line('PO number', esc(j.po_number || ''))}${line('Sales person', j.sales_person_id ? esc(uname(j.sales_person_id)) : '')}${line('Scope', j.scope === 'piping_only' ? 'Only piping work now' : 'Full installation')}${line('How it came', esc(INS_SRC[j.source] || ''))}</div>
+      <div>${line('Contact', esc([j.contact_name, j.contact_mobile].filter(Boolean).join(' · ')))}${line('Site', esc([j.site_address, j.city].filter(Boolean).join(', ')))}${line('Received', fmtDT(j.created_at))}${j.completed_on ? line('Completed on', svcDate(j.completed_on)) : ''}</div></div>
+    ${j.machine_details ? `<div class="warnbox" style="margin:8px 0 0;white-space:pre-wrap"><b>Machine details written by sales</b>\n${esc(j.machine_details)}</div>` : ''}
+    <div class="qtg3" style="margin-top:14px"><div class="field"><label>Status</label><select id="ijSt" ${R}>${Object.entries(INS_ST).map(([k, v]) => `<option value="${k}" ${j.status === k ? 'selected' : ''}>${v[1]}</option>`).join('')}</select></div>
+      <div class="field"><label>Planned installation date</label><input id="ijDate" type="date" ${R} value="${j.planned_date || ''}"></div>
+      <div class="field"><label>Assigned to</label><select id="ijWho" ${can('inst.manage') ? '' : 'disabled'}><option value="">— not assigned —</option>${people.map(u => `<option value="${u.id}" ${j.assigned_to === u.id ? 'selected' : ''}>${esc(u.name || u.mobile)} (${esc(svcW(u.role))})</option>`).join('')}</select></div></div>
+    <div class="field"><label>Notes for the installation team</label><textarea id="ijNotes" rows="2" ${R}>${esc(j.notes || '')}</textarea></div>
+    ${sec('machine')}${sec('service')}
+    <div class="err" id="ijErr" style="margin-top:8px"></div>
+    <div style="text-align:right;margin-top:14px">${can('inst.manage') && j.source === 'manual' && !j.order_id ? `<button class="btn danger" style="float:left" onclick="insDelete()">Delete job</button>` : ''}<button class="btn sec" onclick="closeModal('insBg')">Close</button>${ed ? ` <button class="btn" onclick="insSave()">Save</button>` : ''}</div>`;
+}
+async function insSave() {
+  const j = INS.cur, g = id => document.getElementById(id).value;
+  const row = { status: g('ijSt'), planned_date: g('ijDate') || null, notes: g('ijNotes').trim() || null };
+  if (can('inst.manage')) row.assigned_to = g('ijWho') || null;
+  if (row.status === 'completed' && j.status !== 'completed') row.completed_on = todayStr();
+  if (row.status !== 'completed') row.completed_on = null;
+  const { data, error } = await db.from('installations').update(row).eq('id', j.id).select().maybeSingle();
+  if (error || !data) { document.getElementById('ijErr').textContent = error ? error.message : 'You cannot change this job'; return; }
+  INS.cur = data; qtToast('Saved'); insRender(); if (document.getElementById('installs').classList.contains('active')) loadInstalls();
+}
+async function insItemSet(id, k, v) {
+  const i = INS.items.find(x => x.id === id); if (!i) return;
+  let val = v; if (k === 'qty') { val = Number(v); if (!(val >= 0)) { insRender(); return; } } else if (k !== 'done') { val = String(v).trim(); if (k === 'name' && !val) { insRender(); return; } if (k !== 'name' && !val) val = null; }
+  const { error } = await db.from('installation_items').update({ [k]: val }).eq('id', id);
+  if (error) { qtToast(error.message, true); insRender(); return; } i[k] = val;
+}
+async function insItemDel(id) {
+  const i = INS.items.find(x => x.id === id); if (!i || !await uiConfirm(`Remove “${i.name}” from this job?`)) return;
+  const { error } = await db.from('installation_items').delete().eq('id', id); if (error) { qtToast(error.message, true); return; }
+  INS.items = INS.items.filter(x => x.id !== id); insRender();
+}
+async function insAddRows(rows) {
+  const base = INS.items.reduce((m, i) => Math.max(m, i.sort || 0), 0);
+  const { data, error } = await db.from('installation_items').insert(rows.map((r, n) => ({ ...r, installation_id: INS.cur.id, sort: base + n + 1, created_by: ME.id }))).select();
+  if (error) { qtToast(error.message, true); return false; }
+  INS.items = INS.items.concat(data || []); insRender(); return true;
+}
+function insOdoo(kind) {
+  odPick(kind, async (list, k) => { if (await insAddRows(list.map(p => ({ kind: k, name: p.name, model: k === 'machine' ? (p.model || null) : null, unit: p.unit || 'Nos', qty: p.qty, source: 'odoo', odoo_product_id: p.id })))) qtToast(`${list.length} ${odLabel(k)} added from Odoo`); });
+}
+function insManual(kind) {
+  const svc = kind === 'service', el = document.getElementById('insAdd_' + kind); if (!el) return;
+  el.innerHTML = `<div style="display:grid;grid-template-columns:${svc ? '1fr' : '1fr 190px'} 90px 90px auto auto;gap:8px;margin-top:8px;align-items:center">
+    <input class="inp" id="im_name_${kind}" placeholder="${svc ? 'Service, e.g. Copper piping with insulation' : 'Product name'}">${svc ? '' : `<input class="inp" id="im_model_${kind}" placeholder="Model no.">`}
+    <input class="inp" id="im_unit_${kind}" value="${svc ? 'Lot' : 'Nos'}"><input class="inp" id="im_qty_${kind}" type="number" min="0" step="any" value="1">
+    <button class="btn sm" onclick="insManualAdd('${kind}')">Add</button><button class="btn sm sec" onclick="document.getElementById('insAdd_${kind}').innerHTML=''">Cancel</button></div>`;
+  document.getElementById('im_name_' + kind).focus();
+}
+async function insManualAdd(kind) {
+  const g = k => { const x = document.getElementById(`im_${k}_${kind}`); return x ? x.value.trim() : ''; }, name = g('name'), qty = Number(g('qty'));
+  if (!name) { qtToast('Type the name', true); return; } if (!(qty > 0)) { qtToast('Enter the quantity', true); return; }
+  await insAddRows([{ kind, name, model: g('model') || null, unit: g('unit') || 'Nos', qty, source: 'manual' }]);
+}
+function insNew() {
+  qtModal(`<h3 style="margin-bottom:10px">New installation job</h3><p class="hint">Use this for an installation that did not come from a won deal. Jobs of won deals are created here on their own.</p>
+    <div class="qtg2"><div class="field"><label>Customer / firm *</label><input id="inName"></div><div class="field"><label>Job title</label><input id="inTitle" placeholder="e.g. 2 x cassette AC installation"></div>
+      <div class="field"><label>Contact person</label><input id="inContact"></div><div class="field"><label>Mobile</label><input id="inMobile" inputmode="tel"></div>
+      <div class="field"><label>Site address</label><input id="inSite"></div><div class="field"><label>City</label><input id="inCity"></div>
+      <div class="field"><label>Planned installation date</label><input id="inDate" type="date"></div></div>
+    <div class="err" id="inErr"></div><div style="text-align:right;margin-top:12px"><button class="btn sec" onclick="closeModal('qtPickBg')">Cancel</button> <button class="btn" onclick="insCreate()">Create job</button></div>`);
+}
+async function insCreate() {
+  const g = id => document.getElementById(id).value.trim(), n = v => v || null; if (!g('inName')) { document.getElementById('inErr').textContent = 'Enter the customer name'; return; }
+  const { data, error } = await db.from('installations').insert({ customer_name: g('inName'), title: n(g('inTitle')), contact_name: n(g('inContact')), contact_mobile: n(g('inMobile')), site_address: n(g('inSite')), city: n(g('inCity')), planned_date: n(g('inDate')), source: 'manual', created_by: ME.id }).select().single();
+  if (error) { document.getElementById('inErr').textContent = error.message; return; }
+  closeModal('qtPickBg'); await loadInstalls(); insOpen(data.id);
+}
+async function insDelete() {
+  if (!await uiConfirm(`Delete ${INS.cur.job_no} and its line items? This cannot be undone.`)) return;
+  const { error } = await db.from('installations').delete().eq('id', INS.cur.id); if (error) { qtToast(error.message, true); return; }
+  closeModal('insBg'); loadInstalls();
+}
+function insSettings() {
+  const c = (S('installation', {}) || {}).odoo_service_category || '';
+  qtModal(`<h3 style="margin-bottom:10px">Odoo settings for installations</h3>
+    <div class="field"><label>Odoo product category that holds your installation services</label><input id="isCat" value="${esc(c)}" placeholder="e.g. Low side"></div>
+    <p class="hint">Every Odoo product of type “Service” under this category (and its sub-categories) can be picked in a quotation's installation table and in an installation job. Type the category name exactly as it is in Odoo.</p>
+    <div class="err" id="isErr"></div><div style="text-align:right;margin-top:12px"><button class="btn sec" onclick="closeModal('qtPickBg')">Cancel</button> <button class="btn" onclick="insSettingsSave()">Save</button></div>`);
+}
+async function insSettingsSave() {
+  const v = document.getElementById('isCat').value.trim(); if (!v) { document.getElementById('isErr').textContent = 'Type the category name'; return; }
+  const { error } = await db.rpc('inst_settings_save', { p: { odoo_service_category: v } }); if (error) { document.getElementById('isErr').textContent = error.message; return; }
+  SETTINGS.installation = { ...(SETTINGS.installation || {}), odoo_service_category: v }; closeModal('qtPickBg'); qtToast('Saved'); loadInstalls();
+}
+// won deal: is it with the installation team?
+async function loadOppInstall(o) {
+  const box = document.getElementById('ovInstall'); if (!box) return;
+  if (o.stage !== 'won') { box.innerHTML = ''; return; }
+  const { data } = await db.from('installations').select('id, job_no, status, planned_date, assigned_to').eq('order_id', o.id).maybeSingle();
+  const mayOpen = can('inst.view') || can('inst.manage'), maySend = canRunDeals() || o.owner_id === ME.id || o.created_by === ME.id || can('inst.manage');
+  box.innerHTML = `<h4 style="font-size:13px;margin:14px 0 6px">Installation</h4>` + (data
+    ? `<div style="font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(data.job_no)}</b>${insChip(data.status)}<span class="muted">${data.planned_date ? 'planned ' + svcDate(data.planned_date) : 'date not planned yet'}${data.assigned_to ? ' · ' + esc(uname(data.assigned_to)) : ''}</span>${mayOpen ? `<button class="btn sm sec" onclick="insOpen('${data.id}')">Open job</button>` : ''}</div>`
+    : o.with_installation ? '<div class="muted" style="font-size:12.5px">With installation – sent to the installation team.</div>'
+    : `<div class="muted" style="font-size:12.5px">Supply only – not sent to the installation team.</div>${maySend ? `<div class="toolbar" style="margin-top:6px"><button class="btn sm sec" onclick="oppSendInstall('${o.id}')">Mark “With installation” and send to the team</button></div>` : ''}`);
+}
+async function oppSendInstall(id) {
+  if (!await uiConfirm('Send this deal to the installation team? The machines and installation items of its quotation go with it.')) return;
+  const { error } = await db.rpc('order_set_installation', { p_order_id: id, p_on: true }); if (error) { alert(error.message); return; }
+  const o = cache.orders.find(x => x.id === id); if (o) o.with_installation = true; if (_ov && _ov.id === id) _ov.with_installation = true;
+  qtToast('Sent to the installation team'); loadOppInstall(_ov && _ov.id === id ? _ov : o); insBadge();
 }
 
 // ---------- setup: price list, installation items, brands, standard text ----------
