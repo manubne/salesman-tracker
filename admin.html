@@ -367,6 +367,43 @@
   .view .panel { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
   .view .btn { white-space:normal; text-align:center; }
 }
+/* ---- phase 2: tabs inside long pages, shorter tables, lists as cards on phones ---- */
+.tabhide { display:none !important; }
+.uxtabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px; }
+.uxtabs button { font:inherit; font-size:13.5px; font-weight:600; color:var(--muted); background:#fff; border:1px solid var(--border); border-radius:10px; padding:9px 14px; cursor:pointer; text-align:left; }
+.uxtabs button:hover { color:var(--text); border-color:#CBD5E1; }
+.uxtabs button[aria-selected="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
+.uxtabs button:focus-visible, .uxcols button:focus-visible, #jumpBtn:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+@media screen and (min-width:901px) {
+  .view.uxside.active { display:grid; grid-template-columns:210px minmax(0,1fr); column-gap:22px; align-items:start; }
+  .view.uxside > * { grid-column:2; }
+  .view.uxside > .uxtabs { grid-column:1; grid-row:1 / span 40; flex-direction:column; flex-wrap:nowrap; position:sticky; top:76px; margin:0; background:#fff; border:1px solid var(--border); border-radius:14px; padding:8px; gap:2px; }
+  .view.uxside > .uxtabs button { border:none; background:transparent; padding:9px 11px; }
+  .view.uxside > .uxtabs button:hover { background:#F1F5F9; }
+  .view.uxside > .uxtabs button[aria-selected="true"] { background:var(--brand); color:#fff; }
+}
+@media screen and (max-width:900px) {
+  .uxtabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
+  .uxtabs button { flex:none; white-space:nowrap; }
+}
+.uxcols { display:flex; justify-content:flex-end; margin:0 0 8px; }
+.uxcols button { font:inherit; font-size:12.5px; font-weight:600; color:var(--brand); background:none; border:none; cursor:pointer; padding:6px 4px; }
+.uxcols button:hover { text-decoration:underline; }
+.uxt .uxhide { display:none; }
+.uxall .uxt .uxhide { display:table-cell; }
+@media screen and (max-width:600px) {
+  .uxt, .uxt tbody { display:block; width:100%; min-width:0 !important; }
+  .uxt thead { display:none; }
+  .uxt tbody tr { display:block; background:#fff; border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:0 0 10px; }
+  .uxt tbody td { display:flow-root; padding:4px 0; border:none !important; text-align:right; min-width:0; overflow-wrap:anywhere; }
+  .uxt tbody td::before { content:attr(data-l); float:left; max-width:45%; margin-right:12px; text-align:left; color:var(--muted); font-size:12px; font-weight:600; }
+  .uxt tbody td[data-l=""]::before { display:none; }
+  .uxt tbody td.uxhide { display:none; }
+  .uxall .uxt tbody td.uxhide { display:flow-root; }
+  .uxt tbody td[colspan] { display:block; text-align:center; }
+  .uxt tbody td[colspan]::before { display:none; }
+  .uxcols { justify-content:flex-start; }
+}
 </style>
 </head>
 <body>
@@ -1976,6 +2013,7 @@ function show(v) {
   if (btn) { document.getElementById('pageTitle').textContent = btn.textContent.trim(); document.title = btn.textContent.trim() + ' · BNEOne'; }
   document.getElementById('topAddLead').style.display = _canAddLead && ADD_LEAD_VIEWS.includes(v) ? '' : 'none';
   navUrl(v);
+  try { ux2OnShow(v); } catch (_) {}
   { const sec = document.querySelector('nav button.active')?.closest('.navsec'); if (sec && sec.classList.contains('shut') && typeof navSet === 'function') navSet(sec.dataset.g, true); }
   toggleSidebar(false);
   if (v === 'overview') loadOverview();
@@ -5632,7 +5670,7 @@ function renderTravel() {
   const rep = document.getElementById('tRep').value, rows = _travel.filter(t => (!rep || t.user_id === rep) && inBranch(t.user_id));
   const f = S('fuel', {}), rates = f.rates || {};
   document.getElementById('rateWarn').innerHTML = (!Number(rates.bike) && !Number(rates.car)) ?
-    `<div class="warnbox" style="margin:0 0 16px">Fuel rates are not set yet, so amounts show ₹0. Set ₹/km for bike and car in <a href="#" onclick="show('settings');return false">Settings → Travel &amp; fuel</a> (and per-rep overrides on the Team page), then click “Recalculate km”.</div>` : '';
+    `<div class="warnbox" style="margin:0 0 16px">Fuel rates are not set yet, so amounts show ₹0. Set ₹/km for bike and car in <a href="#" onclick="show('settings');uxTabGo('settings','tracking');return false">Settings → Travel &amp; fuel</a> (and per-rep overrides on the Team page), then click “Recalculate km”.</div>` : '';
   const km = rows.reduce((a, t) => a + effKm(t), 0), amt = rows.reduce((a, t) => a + Number(t.amount || 0), 0);
   const reps = [...new Set(rows.map(t => t.user_id))];
   document.getElementById('travelCards').innerHTML =
@@ -5915,7 +5953,7 @@ async function renderAccess() {
     `<input class="inp" value="${esc(b.code || '')}" placeholder="e.g. BLR" onchange="saveBranch('${b.id}',{code:this.value.trim().toUpperCase()||null})" style="width:90px">`,
     counts[b.id] || 0,
     `<input type="checkbox" ${b.active !== false ? 'checked' : ''} onchange="saveBranch('${b.id}',{active:this.checked})" style="width:18px;height:18px;accent-color:var(--brand)">`,
-    `<button class="btn sec sm" onclick="setBranchFilter('${b.id}');show('team')">View people</button>`])) : '<div class="empty">No branches yet — add the first one above.</div>') +
+    `<button class="btn sec sm" onclick="setBranchFilter('${b.id}');show('team');uxTabGo('team','people')">View people</button>`])) : '<div class="empty">No branches yet — add the first one above.</div>') +
     ((counts[''] || 0) ? `<div class="warnbox" style="margin-top:10px">${counts['']} active people have no branch. Branch managers cannot see them until they are assigned.</div>` : '');
 }
 async function addBranch() {
@@ -8355,6 +8393,98 @@ function exportCsv(kind) {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-bg.show').forEach(m => m.classList.remove('show')); });
 const _rateTok = new URLSearchParams(location.search).get('rate');
 const _quoteTok = new URLSearchParams(location.search).get('quote');
+
+/* ---------- UX phase 2: tabs inside long pages, shorter tables ---------- */
+const UX_TABS = {
+  team: { side: false, tabs: [
+    ['people', 'People', ['Add team member', 'People & access', 'Add many people at once']],
+    ['branches', 'Branches', ['Branches']],
+    ['managers', 'Reporting managers', ['Reporting managers']],
+    ['access', 'Access', ['Service access']],
+    ['invites', 'Invites', ['Pending & recent invites']] ] },
+  settings: { side: true, tabs: [
+    ['leads', 'Leads & duty hours', ['Lead setup']],
+    ['categories', 'Machine categories', ['Machine categories']],
+    ['pipeline', 'Pipeline & orders', ['Pipeline & order confirmation']],
+    ['checkin', 'Check-in rules', ['Check-in rules']],
+    ['tracking', 'Tracking & fuel', ['Tracking & fuel']],
+    ['notif', 'Notifications', ['Notifications']],
+    ['billing', 'Billing emails', ['Billing request emails']],
+    ['payments', 'Payments & incentive', ['Payments & incentive']],
+    ['contact', 'Customer app contact', ['Customer app contact']],
+    ['appver', 'App version', ['App version']] ] },
+};
+function uxTabsBuild(viewId) {
+  const cfg = UX_TABS[viewId], view = document.getElementById(viewId); if (!cfg || !view) return;
+  try {
+    const kids = [...view.children].filter(c => !c.classList.contains('uxtabs'));
+    const h2 = c => { const h = c.querySelector('h2'); return h ? (h.childNodes[0]?.textContent || '').trim() : ''; };
+    for (const c of kids) { if (c.dataset.tab) continue; const t = h2(c); const def = t && cfg.tabs.find(d => d[2].includes(t)); if (def) { c.dataset.tab = def[0]; c.dataset.tabOrd = String(def[2].indexOf(t)); } }
+    if (!view.dataset.tabsOrdered) {   // keep each tab's panels in the order given above
+      view.dataset.tabsOrdered = '1';
+      for (const [key] of cfg.tabs) { const mine = kids.filter(c => c.dataset.tab === key).sort((a, b) => a.dataset.tabOrd - b.dataset.tabOrd); for (let i = 1; i < mine.length; i++) mine[i - 1].after(mine[i]); }
+    }
+    const avail = cfg.tabs.filter(([key]) => kids.some(c => c.dataset.tab === key && c.style.display !== 'none'));
+    let bar = view.querySelector(':scope > .uxtabs');
+    if (avail.length < 2) { bar?.remove(); view.classList.remove('uxside'); kids.forEach(c => c.classList.remove('tabhide')); return; }
+    if (!bar) { bar = document.createElement('div'); bar.className = 'uxtabs'; bar.setAttribute('role', 'tablist'); view.insertBefore(bar, view.firstChild); }
+    view.classList.toggle('uxside', !!cfg.side);
+    bar.innerHTML = avail.map(([key, label]) => `<button type="button" role="tab" data-t="${key}" onclick="uxTabGo('${viewId}','${key}')">${label}</button>`).join('');
+    let cur = null; try { cur = sessionStorage.getItem('ux_tab_' + viewId); } catch (_) {}
+    uxTabGo(viewId, avail.some(a => a[0] === cur) ? cur : avail[0][0], true);
+  } catch (e) { console.warn('tabs', viewId, e); }
+}
+function uxTabGo(viewId, key, quiet) {
+  const view = document.getElementById(viewId); if (!view) return;
+  const bar = view.querySelector(':scope > .uxtabs');
+  if (!bar) { try { sessionStorage.setItem('ux_tab_' + viewId, key); } catch (_) {} return; }
+  if (!bar.querySelector(`[data-t="${key}"]`)) return;
+  [...view.children].forEach(c => { if (c.dataset.tab) c.classList.toggle('tabhide', c.dataset.tab !== key); });
+  bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === key)));
+  try { sessionStorage.setItem('ux_tab_' + viewId, key); } catch (_) {}
+  if (!quiet) window.scrollTo({ top: 0 });
+}
+
+/* long lists: the less-used columns are folded away behind "Show all columns"; on a phone each row becomes a card */
+const UX_COLS = {
+  leadsTbl: ['Created', 'Type', 'Source', 'Category'],
+  custTbl: ['Type', 'Leads', 'Visits', 'Verified meetings', 'Site location'],
+  visitsTbl: ['Meeting code', 'Type', 'Purpose', 'Distance', 'Photos'],
+  brTbl: ['Request', 'Delivery', 'Installation'],
+  payTbl: ['Mode / UTR', 'Order progress'],
+  svcTicketTbl: ['Type', 'Cover', 'Created'],
+  insTbl: ['Received', 'Deal', 'Line items'],
+  wonTbl: ['Category', 'Advance', 'Mode', 'Delivery'],
+  qrTbl: ['Asked by', 'Quote'],
+  travelTbl: ['Method', 'Points', 'Longest gap'],
+};
+function uxColsAll(id) { try { return localStorage.getItem('ux_cols_' + id) === '1'; } catch (_) { return false; } }
+function uxColsToggle(id) { const on = !uxColsAll(id); try { localStorage.setItem('ux_cols_' + id, on ? '1' : '0'); } catch (_) {} uxTable(id); }
+function uxTable(id) {
+  const box = document.getElementById(id); if (!box) return;
+  const t = box.querySelector('table'); let bar = document.getElementById('uxc_' + id);
+  if (!t) { if (bar) bar.style.display = 'none'; return; }
+  const ths = [...t.querySelectorAll('thead th')]; if (!ths.length) return;
+  const labels = ths.map(th => th.textContent.trim()), want = UX_COLS[id] || [], hide = new Set();
+  labels.forEach((l, i) => { if (want.some(w => w.toLowerCase() === l.toLowerCase())) hide.add(i); });
+  t.classList.add('uxt');
+  ths.forEach((th, i) => th.classList.toggle('uxhide', hide.has(i)));
+  for (const tr of t.querySelectorAll('tbody tr')) { if (tr.children.length !== labels.length) continue; [...tr.children].forEach((td, i) => { if (td.dataset.l !== labels[i]) td.dataset.l = labels[i]; td.classList.toggle('uxhide', hide.has(i)); }); }
+  const all = uxColsAll(id); box.classList.toggle('uxall', all);
+  if (!bar) { bar = document.createElement('div'); bar.className = 'uxcols'; bar.id = 'uxc_' + id; box.parentNode.insertBefore(bar, box); }
+  bar.style.display = hide.size ? '' : 'none';
+  const txt = all ? 'Show fewer columns' : `Show all columns (${hide.size} more)`;
+  if (bar.dataset.txt !== txt) { bar.dataset.txt = txt; bar.innerHTML = `<button type="button" onclick="uxColsToggle('${id}')" aria-pressed="${all}">${txt}</button>`; }
+}
+function uxTablesWatch() {
+  for (const id of Object.keys(UX_COLS)) {
+    const box = document.getElementById(id); if (!box || box.dataset.uxw) continue; box.dataset.uxw = '1';
+    let q = false; new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; try { uxTable(id); } catch (e) { console.warn('cols', id, e); } }); }).observe(box, { childList: true, subtree: true });
+    try { uxTable(id); } catch (_) {}
+  }
+}
+function ux2OnShow(v) { if (UX_TABS[v]) uxTabsBuild(v); uxTablesWatch(); }
+
 if (_rateTok) svcRatingPage(_rateTok); else if (_quoteTok) qtPublicPage(_quoteTok); else init();
 </script>
 <style>.ch { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; margin-bottom:8px; font-weight:700; }</style>
