@@ -1,7 +1,9 @@
 name: Build AAB + APK
+# Runs only when the mobile app changes. Website-only changes (admin.html and other pages) go live through Vercel and need no app build.
 on:
   push:
     branches: [main]
+    paths: ['appcode.b64', '.github/workflows/build.yml']
   workflow_dispatch:
 concurrency:
   group: build-and-publish
@@ -275,6 +277,8 @@ jobs:
       - name: Deploy to GitHub Pages (retry)
         id: deployment2
         if: steps.deployment.outcome == 'failure'
+        # GitHub Pages is not available for a private repository on the free plan; the build must not fail because of it
+        continue-on-error: true
         uses: actions/deploy-pages@v4
         with:
           timeout: 1800000
