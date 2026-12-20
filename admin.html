@@ -1657,7 +1657,7 @@ tr[data-a11y="k"]:focus-visible { outline-offset:-2px; background:#F1F7FB; }
         <div class="field"><label>GST (if any)</label><input id="bfGst" style="text-transform:uppercase"></div>
         <div class="field"><label>Delivery date *</label><input id="bfDel" type="date"></div>
         <div class="field" style="grid-column:1/-1"><label>Billing &amp; delivery address</label><textarea id="bfAddr" rows="2"></textarea></div>
-        <div class="field" style="grid-column:1/-1"><label>Machine details *</label><textarea id="bfMachine" rows="2"></textarea></div>
+        <div class="field" style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px">Machine details * <button type="button" class="btn sm sec" style="margin-left:auto" onclick="bfFromQuote(this)">Fill from quote</button></label><textarea id="bfMachine" rows="4"></textarea><div class="hint" id="bfMachineHint"></div></div>
         <div class="field"><label>Installation also required? *</label><select id="bfInst" onchange="bfInstChanged()"></select></div>
         <div class="field" id="bfInstDateWrap"><label>Installation date *</label><input id="bfInstDate" type="date"></div>
         <div class="field"><label>Delivery location</label><input id="bfLoc"></div>
@@ -5409,10 +5409,23 @@ async function setBillingStatus(status) {
   await loadBilling(); openBilling(_brView.id);
 }
 let _bfOrder = null;
+async function bfFromQuote(btn) {
+  const hint = document.getElementById('bfMachineHint'), ta = document.getElementById('bfMachine');
+  if (!_bfOrder) return;
+  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Fetching…';
+  try {
+    const { data, error } = await db.rpc('billing_quote_machines', { p_order: _bfOrder.id });
+    if (error) throw error;
+    if (!data || !data.found) { hint.textContent = 'No quote found for this deal. Type the machines here.'; return; }
+    ta.value = data.text;
+    hint.textContent = `Filled from ${data.source === 'quotation' ? 'quotation' : 'quote request'} ${data.ref || ''} (${data.count} line${data.count === 1 ? '' : 's'}). Check and edit if needed.`;
+  } catch (e) { hint.textContent = 'Could not fetch the quote: ' + (e.message || e); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
 function bfInstChanged() { document.getElementById('bfInstDateWrap').style.display = document.getElementById('bfInst').value === 'no' ? 'none' : ''; }
 function openBillForm(orderId) {
   const o = cache.orders.find(x => x.id === orderId); if (!o || o.stage !== 'won') { alert('Invoice requests are for won deals only'); return; }
-  _bfOrder = o;
+  _bfOrder = o; { const h = document.getElementById('bfMachineHint'); if (h) h.textContent = ''; }
   const p = party(o), opts = (m, sel) => '<option value="">Choose…</option>' + Object.entries(m).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
   const srcs = (S('billing', {}).lead_sources || []).length ? S('billing', {}).lead_sources : ['Indiamart', 'JustDial', 'Google, FB or Instagram', 'LG Employee', 'Existing Customer', 'Cold Call', 'Office walkin', 'Others'];
   const src = String(o.source || o.leads?.source || '').toLowerCase();
