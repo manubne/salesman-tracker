@@ -519,6 +519,7 @@ tr[data-a11y="k"]:focus-visible { outline-offset:-2px; background:#F1F7FB; }
 
       <div class="navlabel" data-roles="admin,head,manager,coordinator,telecaller,sales">Leads</div>
       <button data-v="leads" data-roles="admin,head,manager,coordinator,telecaller,sales" onclick="show('leads')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Leads</span><span class="badge" id="leadBadge" style="display:none"></span></button>
+      <button data-v="teleDesk" data-roles="admin,head,manager,coordinator,telecaller" onclick="show('teleDesk')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 1.9.7 2.8a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.8.7a2 2 0 011.7 2z"/></svg><span>Telecaller desk</span></button>
 
       <div class="navlabel" data-roles="admin,head,manager,coordinator,telecaller,sales">Field</div>
       <button data-v="visits" data-roles="admin,head,manager,sales" onclick="show('visits')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Visits &amp; check-ins</span></button>
@@ -607,6 +608,47 @@ tr[data-a11y="k"]:focus-visible { outline-offset:-2px; background:#F1F7FB; }
           <button class="btn" onclick="openLeadForm()">+ New lead</button>
         </div>
         <div id="leadsTbl"></div>
+      </div>
+    </div>
+
+    <!-- ================= TELECALLER DESK ================= -->
+    <div id="teleDesk" class="view">
+      <div class="toolbar">
+        <select id="tcWho" onchange="tcLoad()" title="Whose leads to show"></select>
+        <span class="muted" id="tcAsOf"></span>
+        <span style="flex:1"></span>
+        <button class="btn sec" onclick="tcLoad()">Refresh</button>
+        <button class="btn" onclick="tcReports()">Download reports</button>
+      </div>
+      <div class="cards" id="tcCards"></div>
+      <div class="panel">
+        <h2>What needs action <span class="sub">work these lists top to bottom: call, follow up, take forward, or drop</span></h2>
+        <div class="toolbar" id="tcQTabs" style="margin-bottom:10px"></div>
+        <div id="tcQBody"></div>
+      </div>
+      <div class="panel">
+        <h2>Lead pipeline <span class="sub">every lead held by the telecaller or passed to sales, by where it stands today</span></h2>
+        <div id="tcBoard" class="kanban"></div>
+      </div>
+      <div class="panel">
+        <h2>Status summary <span class="sub">click a number to see those leads</span></h2>
+        <div class="toolbar" style="margin-bottom:10px"><div class="seg" id="tcGrp"></div></div>
+        <div id="tcMatrix"></div>
+      </div>
+      <div class="panel">
+        <h2>Latest updates <span class="sub">calls, visits, status changes and notes on these leads in the last 30 days</span></h2>
+        <div class="toolbar" style="margin-bottom:10px"><div class="seg" id="tcFeedBy"></div></div>
+        <div id="tcFeed"></div>
+      </div>
+      <div class="panel" id="tcListPanel">
+        <h2>All leads on this desk</h2>
+        <div class="toolbar">
+          <input id="tcLQ" placeholder="Search name, company, mobile, city…" oninput="TC.fl.q=this.value;tcRenderList()" style="min-width:230px">
+          <select id="tcLStage" onchange="TC.fl.stage=this.value;tcRenderList()"></select>
+          <select id="tcLWho" onchange="TC.fl.who=this.value;tcRenderList()"><option value="">With anyone</option><option value="held">With the telecaller</option><option value="sales">With the sales team</option></select>
+          <span id="tcLGrp"></span>
+        </div>
+        <div id="tcList"></div>
       </div>
     </div>
 
@@ -2069,7 +2111,7 @@ async function init() {
   } else if (isOfficeRole()) {
     loadBilling();
     Promise.all([loadCustomers(), loadOrders(), loadFollowUps()]);
-    show('pipeline');
+    show(ME.role === 'telecaller' ? 'teleDesk' : 'pipeline');   // telecallers land on their own desk
   } else if (!isStaff() && vrfDesk && (ME.role === 'design_engineer' || !(qtDesk || svcDesk))) {
     show('vrf');
   } else if (!isStaff() && !qtDesk && !svcDesk) {
@@ -2097,7 +2139,7 @@ function toggleSidebar(open) {
 }
 let _canAddLead = false, _navReady = false, _navPop = false;
 const _hashAtLoad = location.hash.slice(1);
-const ADD_LEAD_VIEWS = ['overview', 'leads', 'pipeline', 'customers', 'followups'];
+const ADD_LEAD_VIEWS = ['overview', 'leads', 'teleDesk', 'pipeline', 'customers', 'followups'];
 /* the page name lives in the address (#leads, #pipeline ...) so refresh, Back / Forward and bookmarks work */
 function navAllowed(v) { if (!v || !/^[A-Za-z]+$/.test(v) || !document.getElementById(v)) return false; const b = [...document.querySelectorAll('nav button[data-v="' + v + '"]')]; return b.some(x => x.style.display !== 'none'); }
 function navUrl(v) {
@@ -2126,6 +2168,7 @@ function show(v) {
   toggleSidebar(false);
   if (v === 'overview') loadOverview();
   if (v === 'leads') renderLeads();
+  if (v === 'teleDesk') tcLoad();
   if (v === 'visits') { loadDaySummary(); loadVisits(); }
   if (v === 'photos') loadPhotos();
   if (v === 'mapv') { fillRouteUsers(); setTimeout(async () => { if (!map) await initMap(); if (map) { MP.resize(); setMapMode(_mapMode || 'live'); } }, 60); }
@@ -2815,7 +2858,7 @@ function softErr(what, e) { console.warn(what, e); if (_softSeen[what]) return; 
 
 const NAV_GROUPS = [
   ['home', 'Home', ['overview', 'approvals']],
-  ['sales', 'Sales', ['leads', 'pipeline', 'quoteReqs', 'quotes', 'quoteSetup', 'vrf', 'customers', 'followups', 'reqs', 'stock', 'billing', 'payments']],
+  ['sales', 'Sales', ['leads', 'teleDesk', 'pipeline', 'quoteReqs', 'quotes', 'quoteSetup', 'vrf', 'customers', 'followups', 'reqs', 'stock', 'billing', 'payments']],
   ['field', 'Field team', ['visits', 'photos', 'mapv', 'travel', 'attendance']],
   ['service', 'Service', ['svcTickets', 'installs', 'svcOdoo', 'svcBoard', 'svcTechs', '#svcMapNav', 'svcWarranty', 'svcComm', 'svcBilling', 'svcAmc', 'svcReports']],
   ['reports', 'Reports', ['analytics', 'reports', 'incentives', 'adoption', 'actlog']],
@@ -3581,6 +3624,7 @@ async function loadLeads() {
   try { const sc = await db.rpc('lead_scores'); cache.leadScores = sc.data || {}; } catch (_) { cache.leadScores = cache.leadScores || {}; }
   renderLeadBadge();
   if (document.getElementById('leads').classList.contains('active')) renderLeads();
+  try { tcAuto(); } catch (_) {}
 }
 let _leadSub = null, _leadTimer = null;
 function subscribeLeads() {
@@ -8734,6 +8778,306 @@ async function svcRatingPage(token) {
 }
 
 // ---------- CSV export ----------
+/* ================= TELECALLER DESK =================
+   The leads a telecaller holds or has passed to sales: what to call, what to take forward, what to drop,
+   where every lead stands today (category-wise), the latest updates, and Excel reports. */
+const TC = { rows: [], feed: [], q: 'call', grp: 'cat', sel: new Set(), fl: { q: '', stage: '', who: '', g: null }, feedBy: 'all', feedN: 40, at: 0 };
+const TC_STAGES = [['new', 'New'], ['contacted', 'Contacted'], ['visit_scheduled', 'Visit scheduled'], ['visited', 'Visited'], ['pipeline', 'In pipeline'], ['won', 'Won'], ['lost', 'Deal lost'], ['dropped', 'Dropped']];
+const TC_STAGE_L = Object.fromEntries(TC_STAGES);
+const TC_TONE = { new: '#3B82F6', contacted: '#7C3AED', visit_scheduled: '#D97706', visited: '#0D9488', pipeline: '#22779A', won: '#16A34A', lost: '#DC2626', dropped: '#64748B' };
+// call outcome: [label, customer was reached, suggested next step, drop reason]
+const TC_OUT = [['Connected – interested', true, 'assign'], ['Connected – call back later', true, 'keep'], ['Connected – details shared, waiting for reply', true, 'keep'], ['No answer / not reachable', false, 'keep'],
+  ['Not interested', true, 'drop', 'Not interested'], ['No budget', true, 'drop', 'No budget'], ['Already bought elsewhere', true, 'drop', 'Bought elsewhere'], ['Wrong number / not a real enquiry', false, 'drop', 'Other'], ['Duplicate lead', false, 'drop', 'Duplicate']];
+const TC_EV = { created: 'Lead added', assigned: 'Given to', status: 'Status', note: 'Note', call: 'Call', visit: 'Visit', opportunity: 'Deal', won: 'Won' };
+const tcReviewDays = () => Number(S('lead_assignment', {}).review_days) || 7;
+const tcTeam = () => cache.users.filter(u => ['telecaller', 'coordinator'].includes(u.role) && u.active && !isHiddenUser(u));
+const tcOpen = l => !['converted', 'dropped'].includes(l.status);
+const tcStage = l => l.status === 'dropped' ? 'dropped' : l.status !== 'converted' ? l.status : !l.deal ? 'pipeline' : l.deal.stage === 'won' ? 'won' : l.deal.stage === 'lost' ? 'lost' : 'pipeline';
+const tcLastAt = l => Math.max(...[l.created_at, l.last_activity_at, (l.last || {}).at, l.status === 'converted' ? (l.deal || {}).at : null].filter(Boolean).map(x => +new Date(x)));
+const tcIdle = l => Math.max(0, Math.floor((Date.now() - tcLastAt(l)) / 864e5));
+const tcTemp = l => tcOpen(l) ? (cache.leadScores || {})[l.id] || null : null;
+const tcInterested = l => /^connected\s*[–-]\s*interested/i.test((l.last_call || {}).n || '');
+const tcFwd = l => tcInterested(l) || (tcTemp(l) || {}).t === 'hot' || (['contacted', 'visit_scheduled', 'visited'].includes(l.status) && tcIdle(l) < tcReviewDays());
+const tcHolder = l => l.status === 'converted' && l.deal ? uname(l.deal.owner) : l.assigned_to ? uname(l.assigned_to) : 'Unassigned';
+const tcVal = l => Number((l.status === 'converted' && l.deal ? l.deal.value : 0) || l.est_value || 0);
+const tcCat = l => { const c = catName(l.category_id); return c === '—' ? 'No category' : c; };
+const tcDay = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+const tcDT = d => d ? tcDay(d) + ' ' + new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+const tcEvText = e => !e ? '' : (TC_EV[e.k] || e.k) + (e.n ? ': ' + String(e.n).replace(/_/g, ' ') : '');
+// the work lists: [key, tab label, which leads, what to do]
+const TC_Q = [
+  ['call', 'To call', l => l.held && l.status === 'new' && !l.calls && !l.notes, 'New leads that nobody has called yet. Call them first and record the result.'],
+  ['due', 'Follow-up due', l => l.held && tcOpen(l) && !!l.next_follow_up && l.next_follow_up <= todayStr(), 'Call-backs promised for today or earlier.'],
+  ['fwd', 'Take forward', l => l.held && tcOpen(l) && tcFwd(l), 'Interested or recently contacted. If the requirement is real, give the lead to a sales person so a deal can start.'],
+  ['review', 'Review: drop or keep', l => l.held && tcOpen(l) && !tcFwd(l) && (l.calls + l.notes > 0) && (tcIdle(l) >= tcReviewDays() || (l.status === 'new' && l.calls >= 3)), ''],
+  ['sales', 'With sales, no update', l => !l.held && tcOpen(l) && tcIdle(l) >= 3, 'Leads passed to a sales person where nothing has been updated for 3 days or more. Add a note to remind them, or take the lead back.'],
+];
+const tcQRows = k => TC.rows.filter(TC_Q.find(q => q[0] === k)[2]);
+const tcStageChip = l => { const s = tcStage(l); return `<span class="vrf-chip" style="margin:0;background:${TC_TONE[s]}1F;color:${TC_TONE[s]}">${TC_STAGE_L[s]}</span>`; };
+
+async function tcLoad() {
+  const sel = document.getElementById('tcWho'), team = tcTeam(), mine = team.some(u => u.id === ME.id);
+  if (!sel.dataset.ready) {
+    sel.innerHTML = (mine ? `<option value="${ME.id}">My leads</option>` : '') + '<option value="">All telecallers</option>' + team.filter(u => u.id !== ME.id).map(u => `<option value="${u.id}">${esc(u.name || u.mobile)}</option>`).join('');
+    sel.dataset.ready = '1';
+  }
+  if (!TC.at) document.getElementById('tcCards').innerHTML = '<div class="skel" role="status" aria-label="Loading"><i></i><i></i><i></i></div>';
+  const [res, sc] = await Promise.all([db.rpc('tc_desk', { p_user: sel.value || null }), db.rpc('lead_scores').then(r => r, () => null)]);
+  if (res.error) { document.getElementById('tcCards').innerHTML = `<div class="empty">${esc(res.error.message)}</div>`; return; }
+  if (sc && sc.data) cache.leadScores = sc.data;
+  TC.rows = ((res.data || {}).leads || []).filter(l => !BRANCH || inBranch(l.assigned_to || l.tc));
+  const ids = new Set(TC.rows.map(l => l.id)); TC.feed = ((res.data || {}).feed || []).filter(e => ids.has(e.lead));
+  TC.at = Date.now(); TC.sel.clear();
+  tcRender();
+}
+// leads changed somewhere else (app, another person): refresh quietly unless the user is in the middle of something here
+function tcAuto() {
+  if (!document.getElementById('teleDesk').classList.contains('active') || TC.sel.size || Date.now() - TC.at < 5000 || document.querySelector('.modal-bg.show')) return;
+  clearTimeout(TC.t); TC.t = setTimeout(tcLoad, 1500);
+}
+function tcRender() {
+  const R = TC.rows, n = k => tcQRows(k).length, pipe = R.filter(l => tcStage(l) === 'pipeline'), won = R.filter(l => tcStage(l) === 'won'), sum = L => L.reduce((s, l) => s + tcVal(l), 0);
+  document.getElementById('tcAsOf').textContent = R.length + ' leads · updated ' + new Date(TC.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('tcCards').innerHTML =
+    kpi(R.filter(l => l.held && tcOpen(l)).length, 'Open leads with telecaller', 'blue', '◎', "tcListFilter('held')") +
+    kpi(n('call'), 'Not called yet', 'red', '⚠', "tcQueue('call')") +
+    kpi(n('due'), 'Follow-ups due', 'orange', '📅', "tcQueue('due')") +
+    kpi(n('fwd'), 'Ready to take forward', 'green', '➜', "tcQueue('fwd')") +
+    kpi(n('review'), `No progress for ${tcReviewDays()}+ days`, 'red', '⏳', "tcQueue('review')") +
+    kpi(R.filter(l => !l.held && tcOpen(l)).length, 'Open with sales team', 'purple', '👥', "tcListFilter('sales')") +
+    kpi(pipe.length, 'Deals in pipeline' + (sum(pipe) ? ' · ' + kpiShort(rs(Math.round(sum(pipe)))) : ''), 'teal', '◎', "tcListFilter('stage','pipeline')") +
+    kpi(won.length, 'Won' + (sum(won) ? ' · ' + kpiShort(rs(Math.round(sum(won)))) : ''), 'green', '✓', "tcListFilter('stage','won')") +
+    kpi(R.filter(l => ['dropped', 'lost'].includes(tcStage(l))).length, 'Dropped / lost', 'orange', '✕', "tcListFilter('stage','closed')");
+  tcRenderQ(); tcRenderBoard(); tcRenderMatrix(); tcRenderFeed();
+  document.getElementById('tcLStage').innerHTML = '<option value="">Any status</option><option value="open">Open (not in pipeline, not dropped)</option><option value="closed">Dropped or deal lost</option>' + TC_STAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+  tcRenderList();
+}
+function tcQueue(k) { TC.q = k; TC.sel.clear(); tcRenderQ(); document.getElementById('tcQTabs').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function tcLeadCells(l) {
+  const t = tcTemp(l), idle = tcIdle(l), late = tcOpen(l) && idle >= tcReviewDays(), dg = String(l.mobile || '').replace(/\D/g, '');
+  return [`<b>${esc(l.name)}</b>${l.company || l.city ? '<br><span class="muted">' + esc([l.company, l.city].filter(Boolean).join(' · ')) + '</span>' : ''}`,
+    l.mobile ? `<a href="tel:${esc(l.mobile)}" onclick="event.stopPropagation()">${esc(l.mobile)}</a>${dg.length >= 10 ? ` <a href="https://wa.me/${dg.length === 10 ? '91' + dg : dg}" target="_blank" onclick="event.stopPropagation()" class="muted" style="font-size:12px">WhatsApp</a>` : ''}` : '—',
+    esc(tcCat(l)) + '<br><span class="muted">' + esc(l.source || 'No source') + '</span>',
+    tcVal(l) ? rs(Math.round(tcVal(l))) : '—',
+    tcStageChip(l) + (tcStage(l) === 'pipeline' && l.deal ? ' ' + chip(l.deal.stage, STAGES[l.deal.stage]) : t ? ` <span class="vrf-chip ${LEAD_T[t.t][1]}" style="margin:0">${LEAD_T[t.t][0]}</span>` : '') + (l.drop_reason && l.status === 'dropped' ? '<br><span class="muted">' + esc(l.drop_reason) + '</span>' : ''),
+    l.last ? `${esc(tcEvText(l.last).slice(0, 90))}<br><span class="muted" style="font-size:12px">${esc(l.last.u ? uname(l.last.u) : 'Customer')} · ${ago(l.last.at)}</span>` : '—',
+    `${l.calls || 0}`,
+    `<span ${late ? 'class="stale"' : ''}>${idle ? idle + ' d' : 'today'}</span>`,
+    esc(tcHolder(l)) + (l.next_follow_up && tcOpen(l) ? `<br><span class="${l.next_follow_up <= todayStr() ? 'stale' : 'muted'}" style="font-size:12px">call back ${fmtD(l.next_follow_up)}</span>` : '')];
+}
+const TC_HEAD = ['Lead', 'Mobile', 'Category · source', 'Value', 'Stands at', 'Last update', 'Calls', 'No update for', 'Now with'];
+function tcRenderQ() {
+  document.getElementById('tcQTabs').innerHTML = TC_Q.map(([k, l]) => { const c = tcQRows(k).length; return `<button class="btn sm ${TC.q === k ? '' : 'sec'}" onclick="tcQueue('${k}')">${esc(l)} <b>${c}</b></button>`; }).join('');
+  const q = TC_Q.find(x => x[0] === TC.q), rows = tcQRows(TC.q).sort((a, b) => TC.q === 'fwd' ? tcLastAt(b) - tcLastAt(a) : tcLastAt(a) - tcLastAt(b)), pick = TC.q !== 'sales' && isStaff();
+  const help = TC.q === 'review' ? `Called or noted before, but no progress for ${tcReviewDays()} days or more (or 3 calls without reaching the customer). Drop the ones with no real requirement so the list stays clean, and give the genuine ones to sales. Tick several to drop them together.` : q[3];
+  TC.qIds = rows.map(l => l.id);
+  document.getElementById('tcQBody').innerHTML = `<p class="hint" style="margin:0 0 10px">${esc(help)}</p>` +
+    (pick && rows.length ? `<div class="toolbar" id="tcBulk" style="margin-bottom:8px"></div>` : '') +
+    (rows.length ? tbl((pick ? [`<input type="checkbox" onclick="tcSelAll(this.checked)" title="Select all">`] : []).concat(TC_HEAD, ['']),
+      rows.map(l => (pick ? [`<input type="checkbox" ${TC.sel.has(l.id) ? 'checked' : ''} onclick="event.stopPropagation();tcSel('${l.id}',this.checked)">`] : []).concat(tcLeadCells(l), [`<button class="btn sm" onclick="event.stopPropagation();tcOpenLead('${l.id}')">Update</button>`])),
+      i => `class="rowlink" onclick="tcOpenLead('${rows[i].id}')"`) : '<div class="empty">Nothing in this list. Good.</div>');
+  tcBulkBar();
+}
+function tcSel(id, on) { on ? TC.sel.add(id) : TC.sel.delete(id); tcBulkBar(); }
+function tcSelAll(on) { TC.sel = new Set(on ? TC.qIds : []); tcRenderQ(); }
+function tcBulkBar() {
+  const el = document.getElementById('tcBulk'); if (!el) return; const n = TC.sel.size;
+  el.innerHTML = n ? `<b>${n} selected</b><button class="btn danger sm" onclick="tcBulkDrop()">Drop selected…</button><select id="tcBulkTo" class="inp" style="max-width:220px">${repOpts('', '— give selected to —')}</select><button class="btn sec sm" onclick="tcBulkGive()">Give</button><button class="btn sec sm" onclick="tcSelAll(false)">Clear</button>`
+    : '<span class="muted" style="font-size:13px">Tick leads to drop or hand over several at once.</span>';
+}
+function tcBulkDrop() {
+  const L = TC.rows.filter(l => TC.sel.has(l.id)), reasons = S('lead_setup', {}).drop_reasons || ['Not interested', 'Not reachable', 'Other'];
+  svcModal(`<h3>Drop ${L.length} lead${L.length === 1 ? '' : 's'}</h3><p class="muted" style="margin:6px 0 10px">They leave the open lists and are counted as dropped. A dropped lead can be reopened later from the Leads page.</p>
+    <div style="max-height:150px;overflow:auto;background:#F8FAFE;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:10px">${L.map(l => esc(l.name + (l.company ? ' · ' + l.company : ''))).join('<br>')}</div>
+    <div class="field"><label>Reason *</label><select id="tcBWhy">${reasons.map(r => `<option>${esc(r)}</option>`).join('')}</select></div>
+    <div class="field"><label>Note (optional, saved on every lead)</label><input id="tcBNote" placeholder="e.g. Called 3 times, no response"></div>
+    <div style="text-align:right;margin-top:12px"><button class="btn sec" onclick="closeModal('svcBg')">Cancel</button> <button class="btn danger" id="tcBBtn" onclick="tcBulkDropGo()">Drop ${L.length} lead${L.length === 1 ? '' : 's'}</button></div>`);
+}
+async function tcBulkDropGo() {
+  const btn = document.getElementById('tcBBtn'); btn.disabled = true;
+  const { data, error } = await db.rpc('tc_bulk_drop', { p_ids: [...TC.sel], p_reason: document.getElementById('tcBWhy').value, p_note: document.getElementById('tcBNote').value });
+  if (error) { btn.disabled = false; qtToast(error.message, true); return; }
+  closeModal('svcBg'); qtToast((data || 0) + ' lead' + (data === 1 ? '' : 's') + ' dropped'); tcLoad();
+}
+async function tcBulkGive() {
+  const to = document.getElementById('tcBulkTo').value, ids = [...TC.sel]; if (!to) { qtToast('Pick the sales person first', true); return; }
+  if (!await uiConfirm(`Give ${ids.length} lead${ids.length === 1 ? '' : 's'} to ${uname(to)}? They get a notification for each lead.`)) return;
+  let ok = 0, bad = '';
+  for (const id of ids) { const { error } = await db.rpc('tc_lead_update', { p: { lead: id, action: 'assign', assign_to: to } }); if (error) bad = error.message; else ok++; }
+  qtToast(bad ? `${ok} given, ${ids.length - ok} failed: ${bad}` : `${ok} lead${ok === 1 ? '' : 's'} given to ${uname(to)}`, !!bad); tcLoad();
+}
+function tcRenderBoard() {
+  const card = l => { const t = tcTemp(l), late = tcOpen(l) && tcIdle(l) >= tcReviewDays(), v = tcVal(l);
+    return `<div class="kcard" onclick="tcOpenLead('${l.id}')"><div class="kt">${esc(l.name)}</div><div class="ks">${esc([l.company, tcCat(l), l.source].filter(Boolean).join(' · '))}</div>
+      <div class="kv2"><span>${v ? rs(Math.round(v)) : ''}</span>${tcStage(l) === 'pipeline' && l.deal ? chip(l.deal.stage, STAGES[l.deal.stage]) : t ? `<span class="vrf-chip ${LEAD_T[t.t][1]}" style="margin:0">${LEAD_T[t.t][0]}</span>` : ''}</div>
+      <div class="kf"><span>${esc(tcHolder(l))}</span><span ${late ? 'class="stale"' : ''}>${ago(tcLastAt(l))}</span></div></div>`; };
+  document.getElementById('tcBoard').innerHTML = TC_STAGES.map(([k, lab]) => {
+    const L = TC.rows.filter(l => tcStage(l) === k).sort((a, b) => tcLastAt(b) - tcLastAt(a)), val = L.reduce((s, l) => s + tcVal(l), 0);
+    return `<div class="kcol"><div class="khead" style="border-top-color:${TC_TONE[k]}"><b>${lab}</b><span>${L.length}</span><span class="ksum">${val ? rs(Math.round(val)) : '&nbsp;'}</span></div>
+      <div class="kbody">${L.slice(0, 12).map(card).join('') || '<div class="kempty">None</div>'}${L.length > 12 ? `<button class="btn sec sm" onclick="tcListFilter('stage','${k}')">See all ${L.length}</button>` : ''}</div></div>`; }).join('');
+}
+const TC_GRP = { cat: ['Category', tcCat], src: ['Source', l => l.source || 'No source'], sales: ['Now with', tcHolder], tc: ['Telecaller', l => uname(l.tc)], type: ['Lead type', l => typeLabel(l.contact_type)] };
+function tcMatrix(L, g) {
+  const f = TC_GRP[g][1], m = new Map();
+  L.forEach(l => { const k = f(l) || '—'; if (!m.has(k)) m.set(k, { k, n: 0, s: {}, wonVal: 0 }); const r = m.get(k), st = tcStage(l); r.n++; r.s[st] = (r.s[st] || 0) + 1; if (st === 'won') r.wonVal += tcVal(l); });
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
+const tcPct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '—';
+function tcRenderMatrix() {
+  document.getElementById('tcGrp').innerHTML = Object.entries(TC_GRP).map(([k, v]) => `<button class="${TC.grp === k ? 'active' : ''}" onclick="TC.grp='${k}';tcRenderMatrix()">${v[0]}</button>`).join('');
+  const M = TC.mrows = tcMatrix(TC.rows, TC.grp), cell = (i, st, n) => n ? `<a href="#" onclick="tcListFilter('cell',${i},'${st}');return false"><b>${n}</b></a>` : '<span class="muted">·</span>';
+  const tot = { n: TC.rows.length, s: {}, wonVal: 0 }; M.forEach(r => { tot.wonVal += r.wonVal; TC_STAGES.forEach(([k]) => tot.s[k] = (tot.s[k] || 0) + (r.s[k] || 0)); });
+  const line = (r, i) => [i < 0 ? '<b>Total</b>' : esc(r.k), i < 0 ? `<b>${r.n}</b>` : cell(i, '', r.n)].concat(TC_STAGES.map(([k]) => i < 0 ? `<b>${r.s[k] || 0}</b>` : cell(i, k, r.s[k] || 0)),
+    [tcPct(r.s.won || 0, r.n), tcPct((r.s.dropped || 0) + (r.s.lost || 0), r.n), r.wonVal ? rs(Math.round(r.wonVal)) : '—']);
+  document.getElementById('tcMatrix').innerHTML = M.length ? tbl([TC_GRP[TC.grp][0], 'Total'].concat(TC_STAGES.map(s => s[1]), ['Won %', 'Dropped / lost %', 'Won value']), M.map(line).concat([line(tot, -1)])) : '<div class="empty">No leads yet.</div>';
+}
+function tcRenderFeed() {
+  const by = [['all', 'All updates'], ['sales', 'By the sales team'], ['tc', 'By telecallers']], team = new Set(tcTeam().map(u => u.id)), L = Object.fromEntries(TC.rows.map(l => [l.id, l]));
+  document.getElementById('tcFeedBy').innerHTML = by.map(([k, l]) => `<button class="${TC.feedBy === k ? 'active' : ''}" onclick="TC.feedBy='${k}';TC.feedN=40;tcRenderFeed()">${l}</button>`).join('');
+  const F = TC.feed.filter(e => TC.feedBy === 'all' || (TC.feedBy === 'tc' ? team.has(e.u) : !!e.u && !team.has(e.u))), rows = F.slice(0, TC.feedN);
+  document.getElementById('tcFeed').innerHTML = rows.length ? tbl(['When', 'Who', 'Update', 'Lead', 'Stands at'],
+    rows.map(e => { const l = L[e.lead] || {}; return [fmtDT(e.at), esc(e.u ? uname(e.u) : 'Customer / system'), `<b>${esc(TC_EV[e.k] || e.k)}</b> ${esc(String(e.n || '').replace(/_/g, ' '))}`, `<b>${esc(l.name || '')}</b>${l.company ? ' <span class="muted">' + esc(l.company) + '</span>' : ''}`, l.id ? tcStageChip(l) : '']; }),
+    i => `class="rowlink" onclick="tcOpenLead('${rows[i].lead}')"`) + (F.length > rows.length ? `<div style="text-align:center;margin-top:10px"><button class="btn sec sm" onclick="TC.feedN+=60;tcRenderFeed()">Show more</button></div>` : '') : '<div class="empty">No updates in the last 30 days.</div>';
+}
+function tcListFilter(kind, a, b) {
+  TC.fl = { q: '', stage: '', who: '', g: null };
+  if (kind === 'held' || kind === 'sales') { TC.fl.who = kind; TC.fl.stage = 'open'; }
+  if (kind === 'stage') TC.fl.stage = a;
+  if (kind === 'cell') { TC.fl.g = { grp: TC.grp, k: TC.mrows[a].k }; TC.fl.stage = b || ''; }
+  document.getElementById('tcLQ').value = ''; tcRenderList(); document.getElementById('tcListPanel').scrollIntoView({ behavior: 'smooth' });
+}
+function tcListRows() {
+  const f = TC.fl, q = (f.q || '').toLowerCase();
+  return TC.rows.filter(l => { const st = tcStage(l);
+    return (!q || [l.name, l.company, l.mobile, l.city].join(' ').toLowerCase().includes(q)) && (!f.stage || (f.stage === 'open' ? tcOpen(l) : f.stage === 'closed' ? ['dropped', 'lost'].includes(st) : st === f.stage)) &&
+      (!f.who || (f.who === 'held') === !!l.held) && (!f.g || TC_GRP[f.g.grp][1](l) === f.g.k); });
+}
+function tcRenderList() {
+  const f = TC.fl, rows = tcListRows(), show = rows.slice(0, 300);
+  document.getElementById('tcLStage').value = f.stage || ''; document.getElementById('tcLWho').value = f.who || '';
+  document.getElementById('tcLGrp').innerHTML = f.g ? `<span class="vrf-chip vrf-b" style="margin:0">${esc(TC_GRP[f.g.grp][0] + ': ' + f.g.k)} <a href="#" onclick="TC.fl.g=null;tcRenderList();return false" style="color:inherit;margin-left:4px">✕</a></span>` : '';
+  document.getElementById('tcList').innerHTML = `<p class="hint" style="margin:0 0 8px">${rows.length} lead${rows.length === 1 ? '' : 's'}${rows.length > show.length ? ' · showing the first ' + show.length + ' (download the report for all)' : ''}</p>` +
+    (show.length ? tbl(TC_HEAD.concat(['Received']), show.map(l => tcLeadCells(l).concat([fmtD(l.created_at)])), i => `class="rowlink" onclick="tcOpenLead('${show[i].id}')"`) : '<div class="empty">No leads match.</div>');
+}
+function tcHint(l) {
+  const idle = tcIdle(l);
+  if (l.status === 'converted') return l.deal ? `In the pipeline with ${tcHolder(l)}. Deal stage: ${STAGES[l.deal.stage] || l.deal.stage}.` : 'Marked as in the pipeline.';
+  if (l.status === 'dropped') return 'Dropped' + (l.drop_reason ? ': ' + l.drop_reason : '') + '. Open the full lead to reopen it.';
+  if (!l.held) return idle >= 3 ? `With ${tcHolder(l)}, no update for ${idle} days. Add a note to remind them, or take the lead back.` : `With ${tcHolder(l)}.`;
+  if (!l.calls && !l.notes && l.status === 'new') return 'Not called yet. Call the customer and record the result below.';
+  if (tcFwd(l)) return 'Looks eligible. If the requirement is real, give it to a sales person so a deal can start.';
+  if (idle >= tcReviewDays() || l.calls >= 3) return `No progress for ${idle} days${l.calls ? ' after ' + l.calls + ' call' + (l.calls === 1 ? '' : 's') : ''}. Drop it if there is no real requirement, or give it to sales if there is.`;
+  return 'Follow up and record the result below.';
+}
+async function tcOpenLead(id) {
+  const l = TC.rows.find(x => x.id === id); if (!l) { openLead(id); return; } TC.cur = l;
+  const dg = String(l.mobile || '').replace(/\D/g, ''), t = tcTemp(l), can = isStaff(), reasons = S('lead_setup', {}).drop_reasons || ['Not interested', 'Not reachable', 'Other'];
+  const kv = [['Mobile', l.mobile ? `<a href="tel:${esc(l.mobile)}">${esc(l.mobile)}</a>${dg.length >= 10 ? ` · <a href="https://wa.me/${dg.length === 10 ? '91' + dg : dg}" target="_blank">WhatsApp</a>` : ''}` : '—'],
+    ['Category', esc(tcCat(l))], ['Source', esc(l.source || '—')], ['Approx. value', l.est_value ? rs(l.est_value) : '—'], ['City', esc(l.city || '—')], ['Requirement', esc(l.requirement || '—')],
+    ['Received', fmtDT(l.created_at) + ' · telecaller ' + esc(uname(l.tc))], ['Now with', esc(tcHolder(l))], ['Calls / visits', `${l.calls || 0} call${l.calls === 1 ? '' : 's'} · ${l.visits || 0} visit${l.visits === 1 ? '' : 's'}`],
+    ['Next call back', l.next_follow_up ? fmtD(l.next_follow_up) : '—']];
+  if (l.deal) kv.push(['Deal', `${chip(l.deal.stage, STAGES[l.deal.stage])} ${esc(l.deal.title || '')}${l.deal.value ? ' · ' + rs(Math.round(l.deal.value)) : ''} · ${esc(uname(l.deal.owner))}${l.deal.lost ? ' · lost: ' + esc(l.deal.lost) : ''}`]);
+  const act = (v, label, on) => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-weight:600"><input type="radio" name="tcAct" value="${v}" ${on ? 'checked' : ''} onchange="tcActChanged()"> ${label}</label>`;
+  svcModal(`<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h3 style="flex:1">${esc(l.name)}${l.company ? ' · ' + esc(l.company) : ''}</h3>${t ? `<span class="vrf-chip ${LEAD_T[t.t][1]}" style="margin:0">${LEAD_T[t.t][0]}</span>` : ''}${tcStageChip(l)}</div>
+    <div style="background:#F1F6FF;border-radius:10px;padding:9px 12px;margin-bottom:12px;font-weight:600">${esc(tcHint(l))}</div>
+    <div class="qtg2"><div><div style="display:grid;grid-template-columns:120px 1fr;gap:6px 10px;font-size:13.5px">${kv.map(([k, v]) => `<div class="muted">${k}</div><div>${v}</div>`).join('')}</div></div>
+      <div><div class="ch" style="margin-bottom:6px">Everything that happened</div><div id="tcTl" style="max-height:230px;overflow:auto;font-size:13px"><span class="muted">Loading…</span></div></div></div>
+    ${can ? `<div class="ch" style="margin-top:14px">Update this lead</div>
+    <div class="qtg2"><div class="field"><label>Result of the call</label><select id="tcOut" onchange="tcOutChanged()"><option value="">— no call, only a note —</option>${TC_OUT.map(o => `<option>${esc(o[0])}</option>`).join('')}</select></div>
+      <div class="field"><label>Call back on</label><input type="date" id="tcNext" min="${todayStr()}" value="${tcOpen(l) && l.next_follow_up && l.next_follow_up >= todayStr() ? l.next_follow_up : ''}"></div></div>
+    <div class="field"><label>Note</label><textarea id="tcNote" rows="2" placeholder="What the customer said, requirement, budget, when to call back…"></textarea></div>
+    ${tcOpen(l) ? `<div class="field"><label>What next</label>${act('keep', l.held ? 'Keep with the telecaller' : 'Leave it with ' + esc(tcHolder(l)), true)}
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${act('assign', l.held ? 'Take forward: give to' : 'Give to someone else / take back')}<select id="tcTo" class="inp" style="max-width:240px" onchange="document.querySelector('input[name=tcAct][value=assign]').checked=true">${assignOpts(null, '— pick —')}</select></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${act('drop', 'Not useful: drop the lead')}<select id="tcWhy" class="inp" style="max-width:240px" onchange="document.querySelector('input[name=tcAct][value=drop]').checked=true">${reasons.map(r => `<option>${esc(r)}</option>`).join('')}</select></div></div>` : ''}` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" onclick="closeModal('svcBg');openLead('${l.id}')">Open full lead</button><span style="flex:1"></span><button class="btn sec" onclick="closeModal('svcBg')">Close</button>${can ? `<button class="btn" id="tcSaveBtn" onclick="tcSave()">Save</button>` : ''}</div>`, true);
+  const { data: ev } = await db.from('lead_events').select('kind,note,at,user_id').eq('lead_id', id).order('at', { ascending: false }).limit(60);
+  const el = document.getElementById('tcTl'); if (!el || TC.cur !== l) return;
+  el.innerHTML = (ev || []).length ? ev.map(e => `<div style="border-left:2px solid #E2E8F0;padding:0 0 9px 10px"><b>${esc(TC_EV[e.kind] || e.kind)}</b> ${esc(String(e.note || '').replace(/_/g, ' '))}<div class="muted" style="font-size:12px">${esc(e.user_id ? uname(e.user_id) : 'Customer / system')} · ${fmtDT(e.at)}</div></div>`).join('') : '<span class="muted">No activity yet.</span>';
+}
+// picking a call result suggests the next step (it can still be changed)
+function tcOutChanged() {
+  const o = TC_OUT.find(x => x[0] === document.getElementById('tcOut').value), r = v => document.querySelector(`input[name=tcAct][value=${v}]`); if (!o || !r('keep')) return;
+  const want = o[2] === 'assign' && !TC.cur.held ? 'keep' : o[2]; if (r(want)) r(want).checked = true;
+  if (o[3]) { const s = document.getElementById('tcWhy'), m = [...s.options].find(x => x.value === o[3]); if (m) s.value = o[3]; }
+  if (o[2] === 'drop') document.getElementById('tcNext').value = '';
+}
+function tcActChanged() { if ((document.querySelector('input[name=tcAct]:checked') || {}).value === 'drop') document.getElementById('tcNext').value = ''; }
+async function tcSave() {
+  const l = TC.cur, v = id => ((document.getElementById(id) || {}).value || '').trim(), act = (document.querySelector('input[name=tcAct]:checked') || {}).value || 'keep', o = TC_OUT.find(x => x[0] === v('tcOut'));
+  const p = { lead: l.id, action: act, outcome: o ? o[0] : '', note: v('tcNote'), connected: !!(o && o[1]) }, next = v('tcNext'), had = tcOpen(l) && l.next_follow_up ? l.next_follow_up : '';
+  if (act !== 'drop' && next !== had && (next || p.outcome || had >= todayStr())) p.next = next;
+  if (act === 'assign') { p.assign_to = v('tcTo'); if (!p.assign_to) { qtToast('Pick who to give the lead to', true); return; } if (p.assign_to === (l.assigned_to || '')) { qtToast('The lead is already with ' + uname(p.assign_to), true); return; } }
+  if (act === 'drop') p.drop_reason = v('tcWhy');
+  if (act === 'keep' && o && o[0].includes('call back later') && !next) { qtToast('Pick the date to call back on', true); return; }
+  if (act === 'keep' && !p.outcome && !p.note && !('next' in p)) { qtToast('Pick the result of the call, write a note, or choose what next', true); return; }
+  const btn = document.getElementById('tcSaveBtn'); btn.disabled = true;
+  const { error } = await db.rpc('tc_lead_update', { p });
+  if (error) { btn.disabled = false; qtToast(error.message, true); return; }
+  closeModal('svcBg'); qtToast(act === 'drop' ? 'Lead dropped' : act === 'assign' ? 'Lead given to ' + uname(p.assign_to) : 'Saved'); tcLoad();
+}
+
+/* ----- telecaller reports (Excel) ----- */
+function tcReports() {
+  const d = new Date(), from = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01', sel = document.getElementById('tcWho');
+  const list = [['pipeline', 'Lead pipeline report', 'Every lead with its status, category, source, who has it now, calls made, the latest update and the deal it became.'],
+    ['summary', 'Category-wise status summary', 'Lead counts by status for every category, source, sales person and telecaller, with won % and dropped %.'],
+    ['activity', 'Calls and activity report', 'Every call, note, hand-over and status change by the telecallers between the dates, with a day-wise summary and call results.'],
+    ['dropped', 'Dropped and lost leads', 'Leads dropped or lost between the dates with the reason, and a reason-wise count.'],
+    ['pending', 'Pending action list', 'Leads to call, follow-ups due, leads to take forward, leads to review and leads waiting with sales.'],
+    ['all', 'Everything in one Excel file', 'All of the above as separate sheets.']];
+  svcModal(`<h3>Download reports</h3><p class="muted" style="margin:6px 0 12px">For <b>${esc(sel.options[sel.selectedIndex].text)}</b>. Change the name at the top of the page for another person. Files open in Excel.</p>
+    <div class="qtg2"><div class="field"><label>From</label><input type="date" id="tcRF" value="${from}"></div><div class="field"><label>To</label><input type="date" id="tcRT" value="${todayStr()}"></div></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-bottom:8px"><input type="checkbox" id="tcRAll" checked style="margin-top:3px"> <span>Pipeline and summary reports cover <b>all leads on the desk</b>. Untick to keep only leads received between the dates.</span></label>
+    ${list.map(([k, t, s]) => `<div style="display:flex;gap:12px;align-items:center;border-top:1px solid var(--border);padding:10px 0"><div style="flex:1"><b>${t}</b><div class="muted" style="font-size:13px">${s}</div></div><button class="btn ${k === 'all' ? '' : 'sec'}" onclick="tcReport('${k}')">Download</button></div>`).join('')}
+    <div style="text-align:right;margin-top:10px"><button class="btn sec" onclick="closeModal('svcBg')">Close</button></div>`);
+}
+const tcCallResult = n => { const s = String(n || '').trim(), o = TC_OUT.find(x => s.startsWith(x[0])); return o ? o[0] : 'Called (no result recorded)'; };
+function tcLeadRow(l) {
+  const t = tcTemp(l), st = tcStage(l);
+  return { Lead: l.name || '', Company: l.company || '', Mobile: l.mobile || '', City: l.city || '', Source: l.source || '', Category: tcCat(l), 'Lead type': typeLabel(l.contact_type), 'Approx. value': Number(l.est_value) || '',
+    'Received on': tcDT(l.created_at), Telecaller: uname(l.tc), 'Now with': tcHolder(l), 'Stands at': TC_STAGE_L[st], 'Hot / warm / cold': t ? LEAD_T[t.t][0] : '', 'Calls made': l.calls || 0, Visits: l.visits || 0,
+    'Last update on': tcDT(tcLastAt(l)), 'Last update': tcEvText(l.last), 'Last update by': l.last && l.last.u ? uname(l.last.u) : '', 'Days since last update': tcOpen(l) ? tcIdle(l) : '', 'Last call result': l.last_call ? tcCallResult(l.last_call.n) : '',
+    'Next call back': tcOpen(l) ? l.next_follow_up || '' : '', 'Deal stage': l.deal ? STAGES[l.deal.stage] || l.deal.stage : '', 'Deal value': l.deal && l.deal.value ? Number(l.deal.value) : '', 'Deal with': l.deal ? uname(l.deal.owner) : '',
+    'Drop / lost reason': st === 'dropped' ? l.drop_reason || '' : st === 'lost' ? (l.deal || {}).lost || '' : '', Requirement: l.requirement || '' };
+}
+async function tcReport(kind) {
+  try { await loadXlsx(); } catch (_) { qtToast('Could not load the Excel library. Check your internet connection.', true); return; }
+  const from = document.getElementById('tcRF').value, to = document.getElementById('tcRT').value, all = document.getElementById('tcRAll').checked, sel = document.getElementById('tcWho');
+  if (!from || !to || from > to) { qtToast('Pick the From and To dates', true); return; }
+  const inP = d => { if (!d) return false; const x = tcDay(d); return x >= from && x <= to; }, want = k => kind === k || kind === 'all', sheets = [];
+  const L = TC.rows.filter(l => all || inP(l.created_at));
+  if (want('pipeline')) sheets.push(['Lead pipeline', L.map(tcLeadRow)]);
+  if (want('summary')) for (const g of ['cat', 'src', 'sales', 'tc']) sheets.push([g === 'sales' ? 'By sales person' : 'By ' + TC_GRP[g][0].toLowerCase(), tcMatrix(L, g).map(r => Object.assign({ [TC_GRP[g][0]]: r.k, Total: r.n },
+    Object.fromEntries(TC_STAGES.map(([k, lab]) => [lab, r.s[k] || 0])), { 'Won %': tcPct(r.s.won || 0, r.n), 'Dropped / lost %': tcPct((r.s.dropped || 0) + (r.s.lost || 0), r.n), 'Won value': Math.round(r.wonVal) || '' }))]);
+  if (want('activity')) {
+    const { data, error } = await db.rpc('tc_activity', { p_from: from, p_to: to, p_user: sel.value || null }); if (error) { qtToast(error.message, true); return; }
+    const A = data || [], days = new Map(), res = new Map();
+    A.forEach(e => { const k = tcDay(e.at) + '|' + e.u; if (!days.has(k)) days.set(k, { Date: tcDay(e.at), Telecaller: uname(e.u), 'Calls made': 0, 'Customer reached': 0, 'No answer': 0, 'Notes added': 0, 'Leads added': 0, 'Given to sales': 0, 'Moved to pipeline': 0, Dropped: 0, _l: new Set() });
+      const r = days.get(k), n = String(e.n || ''); r._l.add(e.lead);
+      if (e.k === 'call') { r['Calls made']++; const o = TC_OUT.find(x => n.startsWith(x[0])); if (o && o[1]) r['Customer reached']++; if (o && o[0].startsWith('No answer')) r['No answer']++; const c = tcCallResult(n) + '|' + uname(e.u); res.set(c, (res.get(c) || 0) + 1); }
+      if (e.k === 'note') r['Notes added']++; if (e.k === 'created') r['Leads added']++; if (e.k === 'assigned') r['Given to sales']++;
+      if (e.k === 'status' && n.includes('→ converted')) r['Moved to pipeline']++; if (e.k === 'status' && n.includes('→ dropped')) r.Dropped++; });
+    sheets.push(['Day-wise summary', [...days.values()].map(r => { const o = { ...r, 'Leads worked on': r._l.size }; delete o._l; return o; })]);
+    sheets.push(['Call results', [...res.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ 'Result of the call': k.split('|')[0], Telecaller: k.split('|')[1], Calls: n }))]);
+    sheets.push(['Activity', A.map(e => ({ 'Date and time': tcDT(e.at), Telecaller: uname(e.u), Activity: TC_EV[e.k] || e.k, Details: String(e.n || '').replace(/_/g, ' '), Lead: e.name || '', Company: e.company || '', Mobile: e.mobile || '',
+      'Lead status now': STATUS_LABEL[e.status] || e.status, Source: e.source || '', Category: catName(e.category_id) === '—' ? '' : catName(e.category_id), 'Now with': e.assigned_to ? uname(e.assigned_to) : '' }))]);
+  }
+  if (want('dropped')) {
+    const when = l => tcStage(l) === 'lost' ? (l.deal || {}).at : l.last_activity_at, D = TC.rows.filter(l => ['dropped', 'lost'].includes(tcStage(l)) && inP(when(l))), why = new Map();
+    D.forEach(l => { const k = (tcStage(l) === 'lost' ? 'Deal lost: ' + ((l.deal || {}).lost || 'no reason') : l.drop_reason || 'No reason'); why.set(k, (why.get(k) || 0) + 1); });
+    sheets.push(['Dropped and lost', D.map(l => Object.assign({ 'Dropped / lost on': tcDT(when(l)) }, tcLeadRow(l)))]);
+    sheets.push(['Drop reasons', [...why.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ Reason: k, Leads: n, Share: tcPct(n, D.length) }))]);
+  }
+  if (want('pending')) sheets.push(['Pending action', TC_Q.flatMap(q => tcQRows(q[0]).sort((a, b) => tcLastAt(a) - tcLastAt(b)).map(l => Object.assign({ List: q[1] }, tcLeadRow(l))))]);
+  const wb = XLSX.utils.book_new();
+  sheets.forEach(([name, rows]) => { const R = rows.length ? rows : [{ Note: 'Nothing for this period' }], ws = XLSX.utils.json_to_sheet(R);
+    ws['!cols'] = Object.keys(R[0]).map(k => ({ wch: Math.min(48, Math.max(k.length + 2, ...R.slice(0, 300).map(r => String(r[k] ?? '').length + 2))) }));
+    XLSX.utils.book_append_sheet(wb, ws, name.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31)); });
+  const who = (sel.value ? sel.options[sel.selectedIndex].text.replace(/^My leads$/, ME.name || 'me') : 'all telecallers').replace(/[^\w]+/g, '_');
+  XLSX.writeFile(wb, `Telecaller_${kind === 'all' ? 'full_report' : kind}_${who}_${from}_to_${to}.xlsx`);
+  qtToast('Report downloaded');
+}
+
 function exportCsv(kind) {
   const flat = {
     leads: l => ({ created: l.created_at, name: l.name, company: l.company, mobile: l.mobile, email: l.email, type: typeLabel(l.contact_type), source: l.source,
