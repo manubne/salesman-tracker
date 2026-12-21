@@ -7640,18 +7640,21 @@ function qtDocHtml(q) {
 // ---------- sales contact on page 1: name, mobile and email of the sales person, taken from the user's details and kept in doc.sales ----------
 function qtSalesHtml(d, e, v2) {
   const c = d && d.sales; if (!c || !(c.name || c.mobile || c.email)) return '';
-  const bits = [c.mobile ? 'Mobile: ' + e(c.mobile) : '', c.email ? 'Email: ' + e(c.email) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  const mob = /^\+?\d[\d\s-]{8,14}$/.test(String(c.mobile || '').trim()) ? String(c.mobile).trim() : '';
+  const bits = [mob ? 'Mobile: ' + e(mob) : '', c.email ? 'Email: ' + e(c.email) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
   return v2 ? `<div style="margin-top:6mm;padding:2.5mm 3mm;border:.3mm solid var(--rule);border-left:.9mm solid var(--ac2);page-break-inside:avoid"><div class="lab">Your sales contact</div><b>${e(c.name || '')}</b>${bits ? '<br>' + bits : ''}</div>`
     : `<p style="margin-top:6mm"><b>Sales contact: ${e(c.name || '')}</b>${bits ? '<br>' + bits : ''}</p>`;
 }
-const qtSalesOf = u => u ? { id: u.id, name: u.name || '', mobile: u.mobile || u.phone || '', email: u.email || '' } : null;
+// a user's "mobile" holds an internal id until a real number is added: only a phone number is ever printed
+const qtPhone = v => /^\+?\d[\d\s-]{8,14}$/.test(String(v || '').trim()) ? String(v).trim() : '';
+const qtSalesOf = u => u ? { id: u.id, name: u.name || '', mobile: qtPhone(u.mobile) || qtPhone(u.phone), email: u.email || '' } : null;
 async function qtSalesBox() {
   const el = document.getElementById('qtSalesBox'); if (!el) return;
   if (!QT.people) { const { data } = await db.rpc('quote_sales_people', { p_order: null }); QT.people = ((data || {}).people || []).filter(u => !isHiddenUser(u)); }
   const el2 = document.getElementById('qtSalesBox'); if (!el2 || !QT.cur) return;
   const c = QT.cur.doc.sales || {}, ro = QT.cur.status !== 'draft' || !qtCanEdit(), list = QT.people.some(u => u.id === c.id) || !c.id ? QT.people : QT.people.concat([{ id: c.id, name: c.name, role: '' }]);
   el2.innerHTML = `<label>Sales contact shown on page 1 <span class="muted">(name, mobile and email from the user's details)</span></label><select ${ro ? 'disabled' : ''} onchange="qtSalesPick(this.value)"><option value="">— do not show —</option>${list.map(u => `<option value="${u.id}" ${u.id === c.id ? 'selected' : ''}>${esc(u.name || u.mobile || '')}${u.role ? ' (' + esc(ROLE_LABEL[u.role] || u.role) + ')' : ''}</option>`).join('')}</select>
-    <div class="hint">${c.id ? esc([c.mobile, c.email].filter(Boolean).join(' · ') || 'This user has no mobile or email saved') : 'No sales contact will be printed.'}</div>`;
+    <div class="hint">${c.id ? esc([qtPhone(c.mobile), c.email].filter(Boolean).join(' · ') || 'This user has no mobile or email saved') + (qtPhone(c.mobile) ? '' : ' · <b style="color:var(--red)">No mobile number saved for this user, so none will be printed.</b>') : 'No sales contact will be printed.'}</div>`;
 }
 function qtSalesPick(id) { const u = (QT.people || []).find(x => x.id === id); QT.cur.doc.sales = qtSalesOf(u); QT.dirty = true; qtSalesBox(); }
 // when a deal is linked, its owner becomes the sales contact (can be changed)
