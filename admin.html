@@ -2036,7 +2036,7 @@ async function init() {
   document.querySelectorAll('[data-roles]').forEach(el => { el.style.display = el.dataset.roles.split(',').includes(ME.role) ? '' : 'none'; });
   document.querySelectorAll('[data-perm]').forEach(el => { el.style.display = el.dataset.perm.split(',').some(can) ? '' : 'none'; });
   // field people use the app for stock, quotes and chat; on the dashboard they only need their own pages
-  if (['technician'].includes(ME.role)) document.querySelectorAll('nav [data-v="stock"], nav [data-v="quoteReqs"], nav [data-v="chat"]').forEach(el => { el.style.display = 'none'; });
+  if (['technician', 'design_engineer'].includes(ME.role)) document.querySelectorAll('nav [data-v="stock"], nav [data-v="quoteReqs"], nav [data-v="chat"]').forEach(el => { el.style.display = 'none'; });
   _canAddLead = isStaff() || isSalesRole();
   document.getElementById('svcMapNav').style.display = svcOnlyTrack() ? '' : 'none';
   document.getElementById('mapTeam').style.display = isManager() ? '' : 'none';

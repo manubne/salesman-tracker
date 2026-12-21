@@ -60,5 +60,6 @@
         }
       ]
     }
-  ]
+  ],
+  "ignoreCommand": "node check-site.js && exit 1 || exit 0"
 }
