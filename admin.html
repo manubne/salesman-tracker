@@ -7582,7 +7582,7 @@ table.qt tr { page-break-inside: avoid; }
 table.qterm { width: 100%; border-collapse: collapse; } table.qterm td { padding: 2.2mm 2mm; vertical-align: top; font-size: 10.5pt; } table.qterm td:first-child { width: 30%; }
 .qex { display: grid; grid-template-columns: 8mm 1fr; row-gap: 4.5mm; }
 `;
-const QT_PRINT_CSS = `@page { size: A4; margin: 10mm 12mm; } html, body { margin: 0; padding: 0; background: #fff; }
+const QT_PRINT_CSS = `@page { size: A4; margin: 10mm 12mm; @top-left { content: ""; } @top-right { content: ""; } @bottom-left { content: ""; } @bottom-right { content: ""; } } html, body { margin: 0; padding: 0; background: #fff; }
 .qpg { min-height: 275mm; page-break-after: always; } .qpg:last-child { page-break-after: auto; }
 @media screen { body { background: #E9EDF3; } .qpg { width: 210mm; min-height: 297mm; padding: 10mm 12mm; margin: 8mm auto; box-shadow: 0 4px 24px rgba(15,23,42,.15); } }`;
 
@@ -7611,7 +7611,7 @@ function qtDocHtml(q) {
     <p>Thanking you and assuring you of our best services and attention at all times</p>
     <p>We now look forward to receive your most valued order.</p>
     <p>Yours truly</p><p><b>For ${e(co.name || '')}</b></p><p>&nbsp;</p>
-    <p><b>${e(d.sign_name || '')}${d.sign_title ? '<br>' + e(d.sign_title) : ''}</b></p></div>`;
+    <p><b>${e(d.sign_name || '')}${d.sign_title ? '<br>' + e(d.sign_title) : ''}</b></p>${qtSalesHtml(d, e, false)}</div>`;
   const tbls = (d.tables || []).map((t, ti) => {
     const cap = !!t.cap, n = 6, rows = (t.rows || []).map(r => {
       if (r.t === 'item') { const amt = (qtNum(r.qty) || 0) * (qtNum(r.rate) || 0);
@@ -7635,6 +7635,31 @@ function qtDocHtml(q) {
   if (terms.length) html += pg(`<div class="qhead2">ANNEXURE - II<br>TERMS AND CONDITIONS</div><table class="qterm">${terms.map(t => `<tr><td>${ml(t[0])}</td><td>${ml(t[1])}</td></tr>`).join('')}</table>`);
   if (excl.length) html += pg(`<div class="qhead2">ANNEXURE - ${terms.length ? 'III' : 'II'}<br>EXCLUDED WORKS AND SERVICES</div><div class="qex">${excl.map((s, i) => `<div>${i + 1}</div><div>${e(s)}</div>`).join('')}</div>`);
   return `<div class="qdoc">${html}</div>`;
+}
+
+// ---------- sales contact on page 1: name, mobile and email of the sales person, taken from the user's details and kept in doc.sales ----------
+function qtSalesHtml(d, e, v2) {
+  const c = d && d.sales; if (!c || !(c.name || c.mobile || c.email)) return '';
+  const bits = [c.mobile ? 'Mobile: ' + e(c.mobile) : '', c.email ? 'Email: ' + e(c.email) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  return v2 ? `<div style="margin-top:6mm;padding:2.5mm 3mm;border:.3mm solid var(--rule);border-left:.9mm solid var(--ac2);page-break-inside:avoid"><div class="lab">Your sales contact</div><b>${e(c.name || '')}</b>${bits ? '<br>' + bits : ''}</div>`
+    : `<p style="margin-top:6mm"><b>Sales contact: ${e(c.name || '')}</b>${bits ? '<br>' + bits : ''}</p>`;
+}
+const qtSalesOf = u => u ? { id: u.id, name: u.name || '', mobile: u.mobile || u.phone || '', email: u.email || '' } : null;
+async function qtSalesBox() {
+  const el = document.getElementById('qtSalesBox'); if (!el) return;
+  if (!QT.people) { const { data } = await db.rpc('quote_sales_people', { p_order: null }); QT.people = ((data || {}).people || []).filter(u => !isHiddenUser(u)); }
+  const el2 = document.getElementById('qtSalesBox'); if (!el2 || !QT.cur) return;
+  const c = QT.cur.doc.sales || {}, ro = QT.cur.status !== 'draft' || !qtCanEdit(), list = QT.people.some(u => u.id === c.id) || !c.id ? QT.people : QT.people.concat([{ id: c.id, name: c.name, role: '' }]);
+  el2.innerHTML = `<label>Sales contact shown on page 1 <span class="muted">(name, mobile and email from the user's details)</span></label><select ${ro ? 'disabled' : ''} onchange="qtSalesPick(this.value)"><option value="">— do not show —</option>${list.map(u => `<option value="${u.id}" ${u.id === c.id ? 'selected' : ''}>${esc(u.name || u.mobile || '')}${u.role ? ' (' + esc(ROLE_LABEL[u.role] || u.role) + ')' : ''}</option>`).join('')}</select>
+    <div class="hint">${c.id ? esc([c.mobile, c.email].filter(Boolean).join(' · ') || 'This user has no mobile or email saved') : 'No sales contact will be printed.'}</div>`;
+}
+function qtSalesPick(id) { const u = (QT.people || []).find(x => x.id === id); QT.cur.doc.sales = qtSalesOf(u); QT.dirty = true; qtSalesBox(); }
+// when a deal is linked, its owner becomes the sales contact (can be changed)
+async function qtOrderLinked(id) {
+  QT.cur.order_id = id || null; QT.dirty = true; if (!id) return;
+  const { data } = await db.rpc('quote_sales_people', { p_order: id }); if (!data) return;
+  if (!QT.people) QT.people = (data.people || []).filter(u => !isHiddenUser(u));
+  const u = QT.people.find(x => x.id === data.owner_id); if (u && QT.cur) { QT.cur.doc.sales = qtSalesOf(u); qtSalesBox(); }
 }
 
 // ---------- product sets: several products (indoor unit + outdoor unit + panel) shown to the customer as ONE line with ONE price ----------
@@ -7780,7 +7805,7 @@ function qtDocHtml2(q, style) {
     <div class="q2let"><p>Dear Sir,</p><p>${e(d.intro || '')}${d.offer ? ` “${e(d.offer)}”.` : ''}</p></div>
     <div class="q2ann">${ann.map(a => `<div><span class="k">${style === 'c' ? roman(a[0]) : a[0]}</span><span class="t">${e(a[1])}</span></div>`).join('')}</div>
     <div class="q2let"><p>Thanking you and assuring you of our best services and attention at all times. We now look forward to receiving your most valued order.</p></div>
-    <div class="q2sign">Yours truly,<br>For <b>${e(co.name || '')}</b><div class="gap"></div><b>${e(d.sign_name || '')}</b>${d.sign_title ? '<br>' + e(d.sign_title) : ''}</div>`;
+    <div class="q2sign">Yours truly,<br>For <b>${e(co.name || '')}</b><div class="gap"></div><b>${e(d.sign_name || '')}</b>${d.sign_title ? '<br>' + e(d.sign_title) : ''}</div>${qtSalesHtml(d, e, true)}`;
   const desc = r => r.parts && r.parts.length ? `<b>${ml(r.desc)}</b>${qtPartsHtml(r, e)}` : r.name && r.model && String(r.desc || '').trim() === `${r.name} - ${r.model}` ? `${e(r.name)}<span class="mdl">Model ${e(r.model)}</span>` : ml(r.desc);
   const tbls = tables.map((t, ti) => {
     const cap = !!t.cap, x = c.tables[ti], rows = (t.rows || []).map(r => {
@@ -7977,7 +8002,7 @@ async function qtNew(type, parsed) {
   if (!QT.brands.filter(b => b.active).length) { qtToast('Add a brand first (Quotation setup → Brands)', true); return; }
   const D = (QT.cfg.defaults || {})[type] || {}, pb = parsed && parsed.brand ? QT.brands.find(b => b.name.toLowerCase() === parsed.brand.toLowerCase()) : null;
   const brand = pb || QT.brands.find(b => b.active), bn = brand.name, F = s => qtFill(s, bn);
-  const doc = { to: '', project: '', subject: F(D.subject), intro: D.intro || '', offer: F(D.offer), annex1: F(D.annex1), sign_name: (ME.name || '').toUpperCase(), sign_title: (ME.designation || '').toUpperCase(),
+  const doc = { to: '', project: '', subject: F(D.subject), intro: D.intro || '', offer: F(D.offer), annex1: F(D.annex1), sign_name: (ME.name || '').toUpperCase(), sign_title: (ME.designation || '').toUpperCase(), sales: qtSalesOf(ME),
     title: F(D.title), notes: (D.notes || []).slice(), terms: (D.terms || []).map(t => [t[0], F(t[1])]), exclusions: (D.exclusions || []).slice(),
     tables: type === 'vrf'
       ? [{ kind: 'supply', title: '', cap: false, total_label: D.supply_total_label || '', rows: [{ t: 'head', sno: 'A', desc: 'AIRCONDITIONER EQUIPMENTS - MAKE : ' + bn.toUpperCase() }] }]
@@ -8007,7 +8032,7 @@ async function qtLoadOrders() {
 }
 function qtOrderBox() {
   const el = document.getElementById('qtOrderBox');
-  if (el) el.innerHTML = QT.orders.length ? `<label>Link to deal</label><select ${QT.cur.status !== 'draft' ? 'disabled' : ''} onchange="QT.cur.order_id=this.value||null;QT.dirty=true"><option value="">— not linked —</option>${QT.orders.map(o => `<option value="${o.id}" ${QT.cur.order_id === o.id ? 'selected' : ''}>${esc(o.title || 'Deal')} (${esc(o.stage)})</option>`).join('')}</select>` : '';
+  if (el) el.innerHTML = QT.orders.length ? `<label>Link to deal</label><select ${QT.cur.status !== 'draft' ? 'disabled' : ''} onchange="qtOrderLinked(this.value)"><option value="">— not linked —</option>${QT.orders.map(o => `<option value="${o.id}" ${QT.cur.order_id === o.id ? 'selected' : ''}>${esc(o.title || 'Deal')} (${esc(o.stage)})</option>`).join('')}</select>` : '';
 }
 async function qtBack() { if (QT.dirty && !await uiConfirm('You have changes that are not saved. Leave anyway?')) return; QT.dirty = false; show('quotes'); }
 
@@ -8047,6 +8072,7 @@ function qtRender() {
           <div class="field"><label>To (name and address, one per line)</label><textarea ${R} rows="3" oninput="qtSet('to',this.value);QT.cur.customer_name=this.value.split('\\n')[0].trim()">${esc(d.to || '')}</textarea></div><div class="field" id="qtOrderBox"></div></div>
         <div>${fld('Project line', 'project', 'PROJECT at …')}${fld('Subject', 'subject')}${fld('Offer for (shown in quotes in the letter)', 'offer')}</div></div>
       <div class="qtg3">${fld('Annexure I name', 'annex1')}${fld('Signed by', 'sign_name')}${fld('Designation', 'sign_title')}</div>
+      <div class="field" id="qtSalesBox" style="max-width:520px"></div>
       <div class="field"><label>Opening line</label><textarea ${R} rows="2" oninput="qtSet('intro',this.value)">${esc(d.intro || '')}</textarea></div></div>
     <div class="panel"><h2>Annexure I – price <span class="sub">yellow columns are internal and never printed</span></h2>
       ${fld('Heading of the price table', 'title')}
@@ -8060,7 +8086,7 @@ function qtRender() {
       <div class="panel"><h2>Annexure III – excluded works and services</h2>
         <div class="field"><label>One per line</label><textarea ${R} rows="14" oninput="qtSet('exclusions',this.value.split('\\n').map(s=>s.trim()).filter(Boolean))">${esc((d.exclusions || []).join('\n'))}</textarea></div></div></div>`;
   qtTotals(); if (document.scrollingElement) document.scrollingElement.scrollTop = keep;
-  qtOrderBox();
+  qtOrderBox(); qtSalesBox();
 }
 function qtTableHtml(t, ti, ro) {
   const R = ro ? 'disabled' : '', gst = qtGst();
