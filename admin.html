@@ -7615,7 +7615,7 @@ function qtDocHtml(q) {
   const tbls = (d.tables || []).map((t, ti) => {
     const cap = !!t.cap, n = 6, rows = (t.rows || []).map(r => {
       if (r.t === 'item') { const amt = (qtNum(r.qty) || 0) * (qtNum(r.rate) || 0);
-        return `<tr><td class="c">${e(r.sno)}</td><td>${ml(r.desc)}</td>${cap ? `<td class="c">${e(r.cap)}</td><td class="c">${e(r.qty)}</td>` : `<td class="c">${e(r.qty)}</td><td class="c">${e(r.unit)}</td>`}<td class="r">${qtN0(r.rate)}</td><td class="r">${qtN0(amt)}</td></tr>`; }
+        return `<tr><td class="c">${e(r.sno)}</td><td>${ml(r.desc)}${qtPartsHtml(r, e)}</td>${cap ? `<td class="c">${e(r.cap)}</td><td class="c">${e(r.qty)}</td>` : `<td class="c">${e(r.qty)}</td><td class="c">${e(r.unit)}</td>`}<td class="r">${qtN0(r.rate)}</td><td class="r">${qtN0(amt)}</td></tr>`; }
       if (r.t === 'text' && r.wide) return `<tr><td colspan="${n}" style="padding:2.5mm 1.6mm">${ml(r.desc)}</td></tr>`;
       if (r.t === 'text') return `<tr><td class="c">${e(r.sno)}</td><td colspan="${n - 1}">${ml(r.desc)}</td></tr>`;
       return `<tr class="hd"><td class="c">${e(r.sno)}</td><td>${ml(r.desc)}</td><td></td><td></td><td></td><td></td></tr>`;
@@ -7635,6 +7635,51 @@ function qtDocHtml(q) {
   if (terms.length) html += pg(`<div class="qhead2">ANNEXURE - II<br>TERMS AND CONDITIONS</div><table class="qterm">${terms.map(t => `<tr><td>${ml(t[0])}</td><td>${ml(t[1])}</td></tr>`).join('')}</table>`);
   if (excl.length) html += pg(`<div class="qhead2">ANNEXURE - ${terms.length ? 'III' : 'II'}<br>EXCLUDED WORKS AND SERVICES</div><div class="qex">${excl.map((s, i) => `<div>${i + 1}</div><div>${e(s)}</div>`).join('')}</div>`);
   return `<div class="qdoc">${html}</div>`;
+}
+
+// ---------- product sets: several products (indoor unit + outdoor unit + panel) shown to the customer as ONE line with ONE price ----------
+// The set row keeps its products in r.parts (name, model, Odoo id, qty per set, own rate). Billing, the installation job and the discount check still use the products.
+const qtPartLabel = n => /\b(idu|indoor)\b/i.test(n || '') ? 'Indoor unit' : /\b(odu|outdoor)\b/i.test(n || '') ? 'Outdoor unit' : /panel/i.test(n || '') ? 'Panel' : /remote|controller/i.test(n || '') ? 'Controller' : '';
+const qtPartText = p => { const q = qtNum(p.qty), pre = q != null && q !== 1 ? q + ' × ' : ''; return pre + (p.label ? p.label + ': ' + (p.model || p.name || '') : (p.name || '') + (p.model ? ' – ' + p.model : '')); };
+function qtPartsHtml(r, e) { return r && Array.isArray(r.parts) && r.parts.length ? r.parts.map(p => `<span style="display:block;font-size:.88em;opacity:.8;margin-top:.5mm">${e(qtPartText(p))}</span>`).join('') : ''; }
+const qtPartsSum = r => (r.parts || []).reduce((a, p) => a + (qtNum(p.qty) || 0) * (qtNum(p.rate) || 0), 0);
+let QG = null;
+function qtGroupOpen(ti) {
+  const t = QT.cur.doc.tables[ti], rows = t.rows.map((r, ri) => ({ r, ri })).filter(x => x.r.t === 'item' && !(x.r.parts && x.r.parts.length) && String(x.r.desc || '').trim());
+  if (rows.length < 2) { qtToast('Add the products first (indoor unit, outdoor unit, panel), then group them', true); return; }
+  QG = { ti, rows, touched: false };
+  qtModal(`<h3 style="margin-bottom:6px">Group products into one set</h3><p class="hint">Tick the products that are sold together. The customer sees one line with one price; the models are listed under it.</p>
+    <div style="max-height:44vh;overflow:auto"><table><thead><tr><th style="width:34px"></th><th>Product</th><th style="width:70px">Qty</th><th style="width:110px">Rate ₹</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td><input type="checkbox" id="qg_${i}" onchange="qtGroupCalc()"></td><td><label for="qg_${i}">${esc(String(x.r.desc || '').split('\n')[0])}</label></td><td>${esc(x.r.qty ?? '')}</td><td>${x.r.rate != null ? qtN0(x.r.rate) : '<span class="muted">not set</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="qtg2" style="margin-top:12px"><div class="field"><label>Name of the set, as the customer will read it</label><input id="qgName" oninput="QG.touched=true" placeholder="e.g. LG - 1.5 TR 4 WAY CASSETTE INVERTER AC"></div>
+      <div class="field"><label>Number of sets</label><input id="qgQty" type="number" min="1" step="any" oninput="QG.qtyTouched=true;qtGroupCalc()"></div></div>
+    <div class="hint" id="qgInfo"></div><div class="err" id="qgErr"></div>
+    <div style="text-align:right;margin-top:12px"><button class="btn sec" onclick="closeModal('qtPickBg')">Cancel</button> <button class="btn" onclick="qtGroupDo()">Group into a set</button></div>`);
+}
+function qtGroupSel() { return QG.rows.filter((x, i) => document.getElementById('qg_' + i).checked); }
+function qtGroupCalc() {
+  const sel = qtGroupSel(), nm = document.getElementById('qgName'), qe = document.getElementById('qgQty'), info = document.getElementById('qgInfo');
+  if (!sel.length) { info.textContent = ''; return; }
+  if (!QG.touched) { const r = sel[0].r; let n = String(r.name || String(r.desc || '').split('\n')[0]); if (r.model) n = n.replace(new RegExp('\\s*[-–]\\s*' + r.model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), ''); nm.value = n.replace(/\s*[-–]?\s*\b(IDU|ODU|indoor unit|outdoor unit|indoor|outdoor)\b\s*$/i, '').trim(); }
+  if (!QG.qtyTouched) { const qs = sel.map(x => qtNum(x.r.qty) || 0), gcd = (a, b) => b ? gcd(b, a % b) : a; qe.value = qs.every(q => q > 0 && Number.isInteger(q)) ? qs.reduce(gcd) : 1; }
+  const n = Number(qe.value) || 0, total = sel.reduce((a, x) => a + (qtNum(x.r.qty) || 0) * (qtNum(x.r.rate) || 0), 0);
+  info.innerHTML = n > 0 ? `${sel.length} products · price per set <b>${rs(Math.round(total / n * 100) / 100)}</b> · total ${rs(Math.round(total))} (same as now). You can change the set price afterwards.` : '';
+}
+function qtGroupDo() {
+  const sel = qtGroupSel(), err = document.getElementById('qgErr'), name = document.getElementById('qgName').value.trim(), n = Number(document.getElementById('qgQty').value);
+  if (sel.length < 2) { err.textContent = 'Tick at least two products'; return; } if (!name) { err.textContent = 'Type the name of the set'; return; } if (!(n > 0)) { err.textContent = 'Enter the number of sets'; return; }
+  const t = QT.cur.doc.tables[QG.ti], first = sel[0].r, total = sel.reduce((a, x) => a + (qtNum(x.r.qty) || 0) * (qtNum(x.r.rate) || 0), 0);
+  const parts = sel.map(({ r }) => { const nm = String(r.name || String(r.desc || '').split('\n')[0]).trim(), p = { name: nm, model: r.model || '', label: qtPartLabel(nm), desc: r.desc || nm, unit: r.unit || 'Nos', cap: r.cap || '', qty: Math.round((qtNum(r.qty) || 0) / n * 1000) / 1000, rate: r.rate ?? null };
+    ['oid', 'pid', 'cat', 'base', 'disc', 'mode', 'src'].forEach(k => { if (r[k] != null && r[k] !== '') p[k] = r[k]; }); return p; });
+  const set = { t: 'item', sno: first.sno || '', desc: name, name, set: true, cap: first.cap || '', unit: 'Set', qty: n, rate: total ? Math.round(total / n * 100) / 100 : null, parts };
+  const idx = new Set(sel.map(x => x.ri)), at = sel[0].ri; t.rows = t.rows.flatMap((r, ri) => ri === at ? [set] : idx.has(ri) ? [] : [r]);
+  closeModal('qtPickBg'); qtRenumber(QG.ti); QT.dirty = true; qtRender(); qtToast('Grouped into one set – check the set price');
+}
+async function qtUngroup(ti, ri) {
+  const t = QT.cur.doc.tables[ti], r = t.rows[ri]; if (!r || !(r.parts || []).length) return;
+  if (!await uiConfirm('Split this set back into separate lines? Each product gets its own rate again.')) return;
+  const n = qtNum(r.qty) || 1, rows = r.parts.map(p => { const x = { t: 'item', sno: '', desc: p.desc || (p.name + (p.model ? ' - ' + p.model : '')), name: p.name, model: p.model || '', cap: p.cap || '', unit: p.unit || 'Nos', qty: Math.round((qtNum(p.qty) || 0) * n * 1000) / 1000, rate: p.rate ?? null };
+    ['oid', 'pid', 'cat', 'base', 'disc', 'mode', 'src'].forEach(k => { if (p[k] != null) x[k] = p[k]; }); return x; });
+  t.rows.splice(ri, 1, ...rows); qtRenumber(ti); QT.dirty = true; qtRender();
 }
 
 // ---------- quotation styles: chosen under Quotation setup → Standard text & settings (company.style). "classic" = the original layout above. ----------
@@ -7729,7 +7774,7 @@ function qtDocHtml2(q, style) {
     <div class="q2ann">${ann.map(a => `<div><span class="k">${style === 'c' ? roman(a[0]) : a[0]}</span><span class="t">${e(a[1])}</span></div>`).join('')}</div>
     <div class="q2let"><p>Thanking you and assuring you of our best services and attention at all times. We now look forward to receiving your most valued order.</p></div>
     <div class="q2sign">Yours truly,<br>For <b>${e(co.name || '')}</b><div class="gap"></div><b>${e(d.sign_name || '')}</b>${d.sign_title ? '<br>' + e(d.sign_title) : ''}</div>`;
-  const desc = r => r.name && r.model && String(r.desc || '').trim() === `${r.name} - ${r.model}` ? `${e(r.name)}<span class="mdl">Model ${e(r.model)}</span>` : ml(r.desc);
+  const desc = r => r.parts && r.parts.length ? `<b>${ml(r.desc)}</b>${qtPartsHtml(r, e)}` : r.name && r.model && String(r.desc || '').trim() === `${r.name} - ${r.model}` ? `${e(r.name)}<span class="mdl">Model ${e(r.model)}</span>` : ml(r.desc);
   const tbls = tables.map((t, ti) => {
     const cap = !!t.cap, x = c.tables[ti], rows = (t.rows || []).map(r => {
       if (r.t === 'item') { const amt = (qtNum(r.qty) || 0) * (qtNum(r.rate) || 0);
@@ -7858,7 +7903,7 @@ function qtParseLetter(lines, out) {
     if (mode === 'to') { d.to = d.to ? d.to + '\n' + s : s; if (!out.customer_name) out.customer_name = s; }
   }
 }
-if (typeof module !== 'undefined') module.exports = { qtCalc, qtDocHtml, qtDocHtml2, qtParseWorkbook, QT_DOC_CSS, QT_STYLE_CSS, QT_PRINT_CSS, qtRateOf, qtNum };
+if (typeof module !== 'undefined') module.exports = { qtCalc, qtDocHtml, qtDocHtml2, qtPartsHtml, qtPartText, qtParseWorkbook, QT_DOC_CSS, QT_STYLE_CSS, QT_PRINT_CSS, qtRateOf, qtNum };
 
 // ================= QUOTATIONS: dashboard =================
 const QT = { list: [], brands: [], prices: [], lows: [], cfg: {}, customers: null, cur: null, filter: 'open', tab: 'prices', dirty: false, loaded: false };
@@ -8016,6 +8061,11 @@ function qtTableHtml(t, ti, ro) {
   const acts = ri => ro ? '<td></td>' : `<td class="qa"><a title="Move up" onclick="qtMove(${ti},${ri},-1)">↑</a><a title="Move down" onclick="qtMove(${ti},${ri},1)">↓</a><a title="Remove" style="color:var(--red)" onclick="qtDel(${ti},${ri})">×</a></td>`;
   const rows = t.rows.map((r, ri) => {
     if (r.t !== 'item') return `<tr class="q${r.t}"><td>${r.wide ? '' : I(r, ri, 'sno', '100%')}</td><td colspan="7"><textarea ${R} rows="${r.t === 'head' ? 1 : Math.max(2, Math.ceil(String(r.desc || '').length / 110))}" style="width:100%;font-weight:${r.t === 'head' ? 700 : 400}" placeholder="${r.t === 'head' ? 'Heading' : 'Description text'}" oninput="qtRow(${ti},${ri},'desc',this)">${esc(r.desc || '')}</textarea></td>${acts(ri)}</tr>`;
+    if (r.parts && r.parts.length) return `<tr><td>${I(r, ri, 'sno', '100%')}</td><td><textarea ${R} rows="1" style="width:100%;font-weight:600" oninput="qtRow(${ti},${ri},'desc',this)">${esc(r.desc || '')}</textarea>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">Set of: ${r.parts.map(p => esc(qtPartText(p))).join(' · ')}${ro ? '' : ` · <a href="#" onclick="qtUngroup(${ti},${ri});return false">Ungroup</a>`}</div></td>
+      <td>${t.cap ? I(r, ri, 'cap', '100%') : I(r, ri, 'unit', '100%')}</td><td>${I(r, ri, 'qty', '100%', 'type="number" step="any" min="0"')}</td>
+      <td class="qi" colspan="2" style="font-size:12px;color:var(--muted)">One price for the set. Its products add up to ${rs(Math.round(qtPartsSum(r)))} per set.</td>
+      <td>${I(r, ri, 'rate', '100%', `type="number" step="any" id="qr_${ti}_${ri}"`)}</td><td class="r" id="qam_${ti}_${ri}"></td>${acts(ri)}</tr>`;
     return `<tr><td>${I(r, ri, 'sno', '100%')}</td><td><textarea ${R} rows="1" style="width:100%" oninput="qtRow(${ti},${ri},'desc',this)">${esc(r.desc || '')}</textarea></td>
       <td>${t.cap ? I(r, ri, 'cap', '100%') : I(r, ri, 'unit', '100%')}</td><td>${I(r, ri, 'qty', '100%', 'type="number" step="any" min="0"')}</td>
       <td class="qi">${I(r, ri, 'base', '100%', 'type="number" step="any" placeholder="—"')}</td>
@@ -8026,6 +8076,7 @@ function qtTableHtml(t, ti, ro) {
       <input class="inp" ${R} style="width:210px" placeholder="Table title (optional)" value="${esc(t.title || '')}" oninput="QT.cur.doc.tables[${ti}].title=this.value;QT.dirty=true">
       <label style="font-size:12.5px"><input type="checkbox" ${R} ${t.cap ? 'checked' : ''} onchange="QT.cur.doc.tables[${ti}].cap=this.checked;QT.dirty=true;qtRender()"> Capacity column instead of Unit</label><span style="flex:1"></span>
       ${ro ? '' : `<button class="btn sec" onclick="qtPick(${ti})">+ From price list</button><button class="btn sec" title="Pick from the Odoo product list – brings the name and model no." onclick="odPickQuote(${ti})">+ ${t.kind === 'lowside' || ti > 0 ? 'Services' : 'Machines'} from Odoo</button>${t.kind === 'lowside' || ti > 0 ? `<button class="btn sec" onclick="qtPickLow(${ti})">+ Standard items</button>` : ''}
+        ${t.kind === 'lowside' || ti > 0 ? '' : `<button class="btn sec" title="Show an indoor unit, outdoor unit and panel as one line with one price" onclick="qtGroupOpen(${ti})">Group as set</button>`}
         <button class="btn sec" onclick="qtAdd(${ti},'item')">+ Line</button><button class="btn sec" onclick="qtAdd(${ti},'head')">+ Heading</button><button class="btn sec" onclick="qtAdd(${ti},'text')">+ Text</button>
         <button class="btn sec" title="Number the rows 1, 1.1, 1.2 …" onclick="qtRenumber(${ti});qtRender()">Renumber</button>${ti > 0 ? `<button class="btn danger" onclick="qtDelTable(${ti})">Remove table</button>` : ''}`}</div>
     ${ro ? '' : `<div class="toolbar" style="margin:0 0 6px;font-size:12.5px"><span class="muted">Set discount for</span><select id="qbc_${ti}"><option value="">all price-list rows</option>${QT_CATS.map(c => `<option value="${c[0]}">${c[1]}s</option>`).join('')}</select><input id="qbd_${ti}" type="number" min="0" max="100" step="any" placeholder="%" style="width:80px"><button class="btn sec" onclick="qtBulkDisc(${ti})">Apply</button></div>`}
@@ -8036,7 +8087,7 @@ function qtTableHtml(t, ti, ro) {
 function qtTotals() {
   const q = QT.cur, c = qtCalc(q.doc, qtGst());
   q.doc.tables.forEach((t, ti) => t.rows.forEach((r, ri) => { const el = document.getElementById(`qam_${ti}_${ri}`); if (el) el.textContent = r.t === 'item' ? qtN0((qtNum(r.qty) || 0) * (qtNum(r.rate) || 0)) : ''; }));
-  const discs = []; q.doc.tables.forEach(t => t.rows.forEach(r => { if (r.t === 'item' && r.mode === 'disc' && qtNum(r.disc) != null) discs.push(qtNum(r.disc)); }));
+  const discs = []; q.doc.tables.forEach(t => t.rows.forEach(r => { [r].concat(r.parts || []).forEach(x => { if (r.t === 'item' && x.mode === 'disc' && qtNum(x.disc) != null) discs.push(qtNum(x.disc)); }); }));
   const lim = qtNum(QT.cfg.max_discount), over = lim != null && discs.some(x => x > lim);
   document.getElementById('qtTotals').innerHTML = `<div style="display:flex;gap:26px;flex-wrap:wrap;justify-content:flex-end;font-size:14px">
     ${c.tables.length > 1 ? c.tables.map((t, i) => `<span>${i ? 'Low side' : 'Equipment'}: <b>${rs(Math.round(t.tot))}</b></span>`).join('') : ''}
