@@ -7650,13 +7650,41 @@ const qtPhone = v => /^\+?\d[\d\s-]{8,14}$/.test(String(v || '').trim()) ? Strin
 const qtSalesOf = u => u ? { id: u.id, name: u.name || '', mobile: qtPhone(u.mobile) || qtPhone(u.phone), email: u.email || '' } : null;
 async function qtSalesBox() {
   const el = document.getElementById('qtSalesBox'); if (!el) return;
-  if (!QT.people) { const { data } = await db.rpc('quote_sales_people', { p_order: null }); QT.people = ((data || {}).people || []).filter(u => !isHiddenUser(u)); }
+  await qtPeople();
   const el2 = document.getElementById('qtSalesBox'); if (!el2 || !QT.cur) return;
   const c = QT.cur.doc.sales || {}, ro = QT.cur.status !== 'draft' || !qtCanEdit(), list = QT.people.some(u => u.id === c.id) || !c.id ? QT.people : QT.people.concat([{ id: c.id, name: c.name, role: '' }]);
   el2.innerHTML = `<label>Sales contact shown on page 1 <span class="muted">(name, mobile and email from the user's details)</span></label><select ${ro ? 'disabled' : ''} onchange="qtSalesPick(this.value)"><option value="">— do not show —</option>${list.map(u => `<option value="${u.id}" ${u.id === c.id ? 'selected' : ''}>${esc(u.name || u.mobile || '')}${u.role ? ' (' + esc(ROLE_LABEL[u.role] || u.role) + ')' : ''}</option>`).join('')}</select>
-    <div class="hint">${c.id ? esc([qtPhone(c.mobile), c.email].filter(Boolean).join(' · ') || 'This user has no mobile or email saved') + (qtPhone(c.mobile) ? '' : ' · <b style="color:var(--red)">No mobile number saved for this user, so none will be printed.</b>') : 'No sales contact will be printed.'}</div>`;
+    <div class="hint">${c.id ? esc([qtPhone(c.mobile), c.email].filter(Boolean).join(' · ') || 'This user has no mobile or email saved') + (qtPhone(c.mobile) ? '' : ' · <b style="color:var(--red)">No mobile number saved for this user, so none will be printed.</b>') : 'No sales contact will be printed.'}${qtSalesNote(c)}</div>`;
 }
-function qtSalesPick(id) { const u = (QT.people || []).find(x => x.id === id); QT.cur.doc.sales = qtSalesOf(u); QT.dirty = true; qtSalesBox(); }
+async function qtPeople() { if (!QT.people) { const { data } = await db.rpc('quote_sales_people', { p_order: null }); QT.people = ((data || {}).people || []).filter(u => !isHiddenUser(u)); } return QT.people; }
+// where the sales contact came from, and a warning when the quote team's own name is about to be printed
+function qtSalesNote(c) {
+  if (c.req) return `<br>Taken from quote request <b>${esc(c.req)}</b>: the sales person who asked for this quotation. Pick another name to change it.`;
+  if (c.id && QT.cur.status === 'draft' && qtSalesProv(QT.cur) && QT.reqNone && !['sales', 'manager', 'head', 'admin'].includes((QT.people.find(u => u.id === c.id) || {}).role))
+    return `<br><b style="color:var(--red)">No quote request found for this customer name, so the person who made the quotation is shown. If a sales person asked for it, pick them here.</b>`;
+  return '';
+}
+// The contact is "provisional" until someone picks it by hand: a new quotation starts with the person typing it,
+// and the quote request for the same customer then decides (the quote team types quotations for the sales people).
+const qtSalesProv = q => { const c = q.doc.sales; return c === undefined || !!(c && !c.picked && (c.req || c.id === (q.created_by || ME.id))); };
+function qtReqMatch() {
+  const q = QT.cur; if (!q || q.status !== 'draft' || !qtCanEdit() || !qtSalesProv(q)) return Promise.resolve();
+  const name = String(q.customer_name || String(q.doc.to || '').split('\n')[0] || '').trim(), key = name.toLowerCase();
+  if (key.length < 3) return Promise.resolve();
+  if (QT.reqKey === key) return QT.reqP || Promise.resolve();
+  QT.reqKey = key;
+  return QT.reqP = (async () => {
+    const { data, error } = await db.rpc('quote_request_match', { p_customer: name }); if (error) { QT.reqKey = null; return; }
+    const people = await qtPeople(); if (QT.cur !== q || !qtSalesProv(q)) return;
+    const c = q.doc.sales; QT.reqNone = !(data && data.requested_by);
+    if (QT.reqNone) { if (c && c.req) { q.doc.sales = qtSalesOf(ME); QT.dirty = true; } qtSalesBox(); return; }
+    if (c && c.id === data.requested_by && c.req === data.req_no) return;
+    const u = people.find(x => x.id === data.requested_by) || { id: data.requested_by, name: data.requested_by_name };
+    const changed = !c || c.id !== u.id; q.doc.sales = { ...qtSalesOf(u), req: data.req_no }; QT.dirty = true; qtSalesBox();
+    if (changed) qtToast('Sales contact set to ' + (u.name || 'the sales person') + ', who asked for this quotation (' + data.req_no + ')' + (q.id ? '. Save to keep it.' : ''));
+  })();
+}
+function qtSalesPick(id) { const u = (QT.people || []).find(x => x.id === id); QT.cur.doc.sales = u ? { ...qtSalesOf(u), picked: true } : null; QT.dirty = true; qtSalesBox(); }
 // when a deal is linked, its owner becomes the sales contact (can be changed)
 async function qtOrderLinked(id) {
   QT.cur.order_id = id || null; QT.dirty = true; if (!id) return;
@@ -8020,13 +8048,13 @@ async function qtNew(type, parsed) {
     if (p.tables.length) doc.tables = p.tables.map((t, i) => ({ ...t, total_label: t.total_label || (i ? D.lowside_total_label : D.supply_total_label) || '' }));
     if (p.notes.length) doc.notes = p.notes; if (p.terms.length) doc.terms = p.terms; if (p.exclusions.length) doc.exclusions = p.exclusions;
   }
-  QT.dirty = !!parsed; QT.orders = []; show('quoteEdit'); qtRender();
+  QT.dirty = !!parsed; QT.orders = []; QT.reqKey = QT.reqP = null; QT.reqNone = false; show('quoteEdit'); qtRender(); if (parsed) qtReqMatch();
 }
 async function qtOpen(id) {
   await qtLoadMasters();
   const { data, error } = await db.from('quotations').select('*').eq('id', id).maybeSingle();
   if (error || !data) { qtToast('Could not open this quotation', true); return; }
-  QT.cur = data; QT.dirty = false; QT.orders = []; show('quoteEdit'); qtRender();
+  QT.cur = data; QT.dirty = false; QT.orders = []; QT.reqKey = QT.reqP = null; QT.reqNone = false; show('quoteEdit'); qtRender(); qtReqMatch();
   if (data.customer_id) qtLoadOrders();
 }
 async function qtLoadOrders() {
@@ -8072,7 +8100,7 @@ function qtRender() {
         <div class="field"><label>Date</label><input type="date" ${R} value="${q.quote_date || ''}" onchange="qtTop('quote_date',this.value)"></div>
         <div class="field"><label>Reference no.</label><input ${R} value="${esc(q.ref_no || '')}" placeholder="Made automatically when you save" oninput="qtTop('ref_no',this.value)"></div></div>
       <div class="qtg2"><div><div class="field"><label>Customer <span class="muted">(pick from the list or just type below)</span></label><input ${R} id="qtCustQ" list="qtCusts" placeholder="Search customer…" onfocus="qtFillCusts()" onchange="qtPickCust(this.value)"><datalist id="qtCusts"></datalist></div>
-          <div class="field"><label>To (name and address, one per line)</label><textarea ${R} rows="3" oninput="qtSet('to',this.value);QT.cur.customer_name=this.value.split('\\n')[0].trim()">${esc(d.to || '')}</textarea></div><div class="field" id="qtOrderBox"></div></div>
+          <div class="field"><label>To (name and address, one per line)</label><textarea ${R} rows="3" oninput="qtSet('to',this.value);QT.cur.customer_name=this.value.split('\\n')[0].trim()" onchange="qtReqMatch()">${esc(d.to || '')}</textarea></div><div class="field" id="qtOrderBox"></div></div>
         <div>${fld('Project line', 'project', 'PROJECT at …')}${fld('Subject', 'subject')}${fld('Offer for (shown in quotes in the letter)', 'offer')}</div></div>
       <div class="qtg3">${fld('Annexure I name', 'annex1')}${fld('Signed by', 'sign_name')}${fld('Designation', 'sign_title')}</div>
       <div class="field" id="qtSalesBox" style="max-width:520px"></div>
@@ -8227,12 +8255,13 @@ async function qtFillCusts() { const el = document.getElementById('qtCusts'); if
 async function qtPickCust(v) {
   const c = (await qtCustomers()).find(x => qtCustLabel(x) === v); if (!c) return;
   const q = QT.cur; q.customer_id = c.id; q.order_id = null; q.customer_name = c.company || c.name;
-  q.doc.to = [c.company && c.name ? 'Mr. ' + c.name : '', c.company || c.name, c.address, c.city].filter(Boolean).join('\n'); QT.dirty = true; qtRender(); qtLoadOrders();
+  q.doc.to = [c.company && c.name ? 'Mr. ' + c.name : '', c.company || c.name, c.address, c.city].filter(Boolean).join('\n'); QT.dirty = true; qtRender(); qtLoadOrders(); qtReqMatch();
 }
 // ----- save / status -----
 async function qtSave(quiet) {
   const q = QT.cur; if (!String(q.doc.to || '').trim()) { qtToast('Enter the customer name in “To”', true); return false; }
   q.customer_name = q.customer_name || q.doc.to.split('\n')[0].trim(); q.project = q.doc.project || '';
+  await qtReqMatch();
   const { data, error } = await db.rpc('quote_save', { p: { id: q.id, type: q.type, brand_id: q.brand_id, customer_id: q.customer_id, order_id: q.order_id, customer_name: q.customer_name, project: q.project, quote_date: q.quote_date, ref_no: q.ref_no, doc: q.doc, source: q.source } });
   if (error) { qtToast(error.message, true); return false; }
   QT.cur = data; QT.dirty = false; QT.importMsg = null; qtRender(); if (!quiet) qtToast('Saved · ' + (data.ref_no || data.quote_no)); return true;
