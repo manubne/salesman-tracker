@@ -1268,6 +1268,10 @@ tr[data-a11y="k"]:focus-visible { outline-offset:-2px; background:#F1F7FB; }
     </div>
     <div id="settings" class="view">
       <div class="panel">
+        <h2>IndiaMART leads <span class="sub">enquiries from IndiaMART Lead Manager come into Leads by themselves</span></h2>
+        <div id="imBox"><span class="muted">Loading…</span></div>
+      </div>
+      <div class="panel">
         <h2>App version <span class="sub">force everyone onto a new release</span></h2>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
           <div class="field"><label>Minimum build <span class="muted">(older apps are blocked)</span></label><input class="inp" type="number" id="auMin" min="0" placeholder="e.g. 160"></div>
@@ -3525,6 +3529,7 @@ async function saveAppUpdate() {
 }
 function renderSettings() {
   loadCategories();
+  imRender();
   renderPortalContact();
   renderAppUpdate();
   renderNotifSettings();
@@ -9076,6 +9081,54 @@ async function tcReport(kind) {
   const who = (sel.value ? sel.options[sel.selectedIndex].text.replace(/^My leads$/, ME.name || 'me') : 'all telecallers').replace(/[^\w]+/g, '_');
   XLSX.writeFile(wb, `Telecaller_${kind === 'all' ? 'full_report' : kind}_${who}_${from}_to_${to}.xlsx`);
   qtToast('Report downloaded');
+}
+
+/* ----- IndiaMART leads (Settings): the database pulls new enquiries every 10 minutes; this panel holds the key and shows what came in ----- */
+const IM_TYPE = { W: 'Direct enquiry', B: 'Buy lead', P: 'Phone call', BIZ: 'Catalog view', WA: 'WhatsApp' };
+async function imRender() {
+  const box = document.getElementById('imBox'); if (!box) return;
+  const { data: d, error } = await db.rpc('indiamart_status');
+  if (error || !d) { box.innerHTML = `<div class="muted">${esc(error ? error.message : 'Could not load')}</div>`; return; }
+  const s = d.settings || {}, st = d.state || {}, bad = !!st.last_code && ![200, 204].includes(st.last_code);
+  const status = !d.has_key ? '<span class="otp otp-orange">Not connected</span> <span class="muted">No key saved yet. Follow the steps below.</span>'
+    : s.enabled === false ? '<span class="otp otp-orange">Switched off</span>'
+    : bad ? `<span class="otp otp-red">Problem</span> <span class="stale">${esc(st.last_message || 'IndiaMART answered with code ' + st.last_code)}</span> <span class="muted">(${ago(st.last_run)})</span>`
+    : st.last_ok ? `<span class="otp otp-green">Connected</span> <span class="muted">last checked ${ago(st.last_run)}${st.last_new ? ' · last enquiry came in ' + ago(st.last_new) : ''}</span>`
+    : '<span class="otp otp-orange">Key saved</span> <span class="muted">The first check runs within 10 minutes, or press Check now.</span>';
+  const people = cache.users.filter(u => u.active && !isHiddenUser(u) && ['telecaller', 'coordinator', 'sales', 'manager'].includes(u.role)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const res = r => r === 'new' ? '<span class="otp otp-green">New lead</span>' : r === 'repeat' ? '<span class="otp otp-orange">Added to existing lead</span>' : `<span class="otp otp-red" title="${esc(r)}">Not saved</span>`;
+  const R = d.recent || [];
+  box.innerHTML = `<div style="margin-bottom:12px">${status}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+      <div class="field"><label>IndiaMART CRM key ${d.has_key ? '<span class="muted">(saved, kept hidden)</span>' : ''}</label><input class="inp" type="password" id="imKey" autocomplete="new-password" placeholder="${d.has_key ? 'Paste a new key only to replace it' : 'Paste the key from IndiaMART'}"></div>
+      <div class="field"><label>New IndiaMART leads go to</label><select class="inp" id="imAssign" onchange="document.getElementById('imToF').style.display=this.value==='person'?'':'none'">
+        ${opts([{ v: 'person', l: 'One person' }, { v: 'telecallers', l: 'Telecallers, in turn' }, { v: 'none', l: 'Nobody (lead desk assigns by hand)' }], s.assign || 'telecallers', null)}</select></div>
+      <div class="field" id="imToF" style="${(s.assign || 'telecallers') === 'person' ? '' : 'display:none'}"><label>Person</label><select class="inp" id="imTo">${opts(people.map(u => ({ v: u.id, l: (u.name || u.mobile) + ' (' + (ROLE_LABEL[u.role] || u.role) + ')' })), s.assign_to || '', '— pick —')}</select></div>
+      <div class="field"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="imOn" ${s.enabled === false ? '' : 'checked'} style="width:18px;height:18px;accent-color:var(--brand)"> Bring leads in automatically</label></div>
+    </div>
+    <div style="margin-top:10px"><button class="btn" id="imSaveBtn" onclick="imSave()">Save</button> <button class="btn sec" id="imSyncBtn" onclick="imSync()" ${d.has_key ? '' : 'disabled'}>Check now</button> <span id="imMsg" class="muted" style="margin-left:8px"></span></div>
+    <p class="hint" style="margin-top:12px">Received from IndiaMART: <b>${d.today || 0}</b> today · <b>${d.week || 0}</b> in the last 7 days · <b>${d.total || 0}</b> in all. BNEOne checks every 10 minutes. An enquiry from a mobile that already has an open lead is added to that lead as a note, not as a second lead.</p>
+    ${R.length ? tbl(['Came in', 'Type', 'Name', 'Mobile', 'Asked for', 'Result', 'Given to'], R.map(x => [fmtDT(x.query_time || x.at), esc(IM_TYPE[x.query_type] || x.query_type || ''), esc(x.name || ''), esc(x.mobile || ''), esc(String(x.product || '').slice(0, 60)), res(x.result), esc(x.assigned || '—')]),
+      i => R[i].lead_id ? `class="rowlink" onclick="openLead('${R[i].lead_id}')"` : '') : ''}
+    <details class="hint" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">How to get the key from IndiaMART</summary>
+      <ol style="margin:8px 0 0 18px;line-height:1.7"><li>Sign in at <b>seller.indiamart.com</b> with the BNE seller account (a paid account is needed).</li><li>Open <b>Lead Manager</b>, press the three dots (⋮), then <b>Import/Export Leads</b>, then <b>Pull API</b>.</li><li>Press <b>Generate Key</b> and copy it.</li><li>Paste it in the box above and press Save.</li></ol>
+      <div style="margin-top:6px">Generating a new key on IndiaMART switches the old one off, so if any other software uses the key it will stop getting leads. Enquiries from before the key was made become available about 24 hours later.</div></details>`;
+}
+async function imSave() {
+  const key = document.getElementById('imKey').value.trim(), assign = document.getElementById('imAssign').value, to = document.getElementById('imTo').value, msg = document.getElementById('imMsg');
+  if (assign === 'person' && !to) { qtToast('Pick the person who should get IndiaMART leads', true); return; }
+  document.getElementById('imSaveBtn').disabled = true; msg.textContent = 'Saving…';
+  const { error } = await db.rpc('indiamart_save', { p: { key, enabled: document.getElementById('imOn').checked, assign, assign_to: assign === 'person' ? to : '' } });
+  if (error) { document.getElementById('imSaveBtn').disabled = false; msg.textContent = ''; qtToast(error.message, true); return; }
+  qtToast('Saved'); if (key) await imSync(); else imRender();
+}
+async function imSync() {
+  const msg = document.getElementById('imMsg'), btn = document.getElementById('imSyncBtn'); if (btn) btn.disabled = true; if (msg) msg.textContent = 'Asking IndiaMART…';
+  const { data, error } = await db.rpc('indiamart_sync_now'), r = (data || {}).result || {};
+  if (error) qtToast(error.message, true);
+  else if (data.ok) qtToast(r.new || r.repeat ? `${r.new || 0} new lead${r.new === 1 ? '' : 's'}${r.repeat ? ', ' + r.repeat + ' added to existing leads' : ''}` : 'Connected. No new enquiries right now.');
+  else qtToast(data.message || 'IndiaMART did not answer', true);
+  await imRender(); if (r.new || r.repeat) loadLeads();
 }
 
 function exportCsv(kind) {
